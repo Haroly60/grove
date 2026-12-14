@@ -96,6 +96,7 @@ mod tests {
         let a: String = copy.query_row("SELECT a FROM t", [], |r| r.get(0)).unwrap();
         assert_eq!(a, "Сон");
         assert!(backup(&conn, &dir, "../evil").is_err());
-        fs::remove_dir_all(dir).unwrap();
+        drop(copy); // Windows не даёт удалить открытый файл
+        let _ = fs::remove_dir_all(dir);
     }
 }
