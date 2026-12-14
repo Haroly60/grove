@@ -4,7 +4,9 @@ import type { Rule } from '../db/grove.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp } from '../store.ts';
 import { Act, inputCls, Primary, RuleIcon, ruleText, SectionHead } from './kit.tsx';
-import { AutostartAsk, EveningCard, eveningState, eveningVisible, Intentions, Morning } from './Today.tsx';
+import { AutostartAsk, EveningCard, eveningState, eveningVisible, Intentions, Morning, TodayTasks } from './Today.tsx';
+import { TaskRow } from '../pages/TasksPage.tsx';
+import { isDone } from '../core/plan.ts';
 import { useToday } from './useToday.ts';
 
 export function hotkeyLabel(hk: string): string {
@@ -77,17 +79,27 @@ export function Panel() {
   if (focus) {
     const mine = rules.filter((r) => r.sphere_id === focus);
     const archived = mine.filter((r) => r.status === 'archive');
+    const sphereTasks = st.tasks.filter((t) => t.sphere_id === focus && !isDone(t.id, st.slices));
     return (
       <aside className="flex min-h-0 flex-col gap-6 overflow-y-auto bg-panel px-6 pt-6 pb-5">
         <CaptureField />
-        {mine.length === archived.length && <p className="text-muted">{ru.panel.sphereEmpty}</p>}
+        {mine.length === archived.length && !sphereTasks.length && <p className="text-muted">{ru.panel.sphereEmpty}</p>}
         <Group title={ru.panel.experiments} rules={experiments(mine)} sub={(r) => day(r)} />
         <Group title={ru.panel.habits} rules={mine.filter((r) => r.status === 'habit')} sub={() => ru.rule.status.habit} />
         <Group title={ru.panel.queue} rules={queue(mine)} sub={() => ru.rule.status.queue} />
         <Group title={ru.panel.ideas} rules={mine.filter((r) => r.status === 'idea')} sub={() => ru.rule.status.idea} />
         <Archive rules={archived} />
-        <div className="sticky bottom-0 -mb-5 mt-auto bg-panel pt-2 pb-5">
+        {sphereTasks.length > 0 && (
+          <section>
+            <SectionHead title={ru.tasks.sphereTasks} />
+            {sphereTasks.map((t) => (
+              <TaskRow key={t.id} t={t} today={today} sphere={false} />
+            ))}
+          </section>
+        )}
+        <div className="sticky bottom-0 -mb-5 mt-auto flex items-center gap-4 bg-panel pt-2 pb-5">
           <Primary onClick={() => open({ kind: 'rule', sphereId: focus })}>{ru.panel.addRule}</Primary>
+          <Act onClick={() => open({ kind: 'task', sphereId: focus })}>{ru.tasks.add}</Act>
         </div>
       </aside>
     );
@@ -101,6 +113,7 @@ export function Panel() {
       <AutostartAsk />
       <Morning today={today} />
       {evening && <EveningCard today={today} />}
+      <TodayTasks today={today} />
       <Intentions today={today} />
       <section>
         <SectionHead title={ru.panel.experiments} aside={ru.panel.of(exps.length, maxExp)} />

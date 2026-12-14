@@ -13,8 +13,8 @@ const ops = (db: ReturnType<typeof nodeDb>) =>
 describe('хранилище и op-log', () => {
   it('миграции повторно не применяются', async () => {
     const db = nodeDb();
-    expect(await migrate(db)).toBe(3);
-    expect(await migrate(db)).toBe(3);
+    expect(await migrate(db)).toBe(4);
+    expect(await migrate(db)).toBe(4);
   });
 
   it('первый запуск создаёт направления по умолчанию и пишет их в op-log', async () => {

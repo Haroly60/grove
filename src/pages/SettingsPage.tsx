@@ -101,6 +101,41 @@ function Hotkey() {
   );
 }
 
+function CapacitySection() {
+  const { capacity, setCapacity } = useApp();
+  // Понедельник первым, как в календаре.
+  const order = [1, 2, 3, 4, 5, 6, 0];
+  return (
+    <section>
+      <SectionHead title={ru.tasks.capacity} />
+      <div className="flex flex-wrap gap-2 pt-2">
+        {order.map((wd) => (
+          <label key={wd} className="flex flex-col items-center gap-1.5">
+            <span className={`text-sm ${wd === 0 || wd === 6 ? 'text-faint' : 'text-muted'}`}>{ru.tasks.week[wd]}</span>
+            <input
+              className="h-10 w-14 rounded-lg border border-line bg-surface text-center text-fg focus:border-accent focus:outline-none"
+              inputMode="decimal"
+              defaultValue={String(capacity[wd] / 60).replace('.', ',')}
+              aria-label={`${ru.tasks.week[wd]}, ${ru.tasks.h}`}
+              onBlur={(e) => {
+                const h = Number(e.target.value.replace(',', '.'));
+                if (!Number.isFinite(h) || h < 0 || h > 16) {
+                  e.target.value = String(capacity[wd] / 60).replace('.', ',');
+                  return;
+                }
+                const next = [...capacity];
+                next[wd] = Math.round(h * 60);
+                if (next[wd] !== capacity[wd]) void setCapacity(next);
+              }}
+            />
+          </label>
+        ))}
+      </div>
+      <p className="mt-2 text-sm text-muted">{ru.tasks.capacityHint}</p>
+    </section>
+  );
+}
+
 function Reminders() {
   const { reminders, setReminders } = useApp();
   const [auto, setAuto] = useState<boolean | null>(null);
@@ -201,6 +236,7 @@ export function SettingsPage() {
 
         <Hotkey />
         <Reminders />
+        <CapacitySection />
       </div>
     </main>
   );

@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { Check } from 'lucide-react';
 import type { Status } from '../core/rules.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp } from '../store.ts';
@@ -143,4 +144,19 @@ export function RuleIcon({ status }: { status: Status }) {
 /** «Если … — …» одной строкой. */
 export function ruleText(r: { if_text: string; then_text: string }): string {
   return r.if_text.trim() ? `Если ${r.if_text.trim()} — ${r.then_text.trim()}` : r.then_text.trim();
+}
+
+/** Отметка шага: круг, сделанный — галочка на accent-soft. */
+export function CheckDot({ on, label, onToggle }: { on: boolean; label: string; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-pressed={on}
+      className={`grid size-6 shrink-0 place-items-center rounded-full border transition-colors duration-200 ${on ? 'border-accent bg-accent-soft text-accent' : 'border-faint text-transparent hover:border-muted'}`}
+      onClick={onToggle}
+    >
+      <Check size={14} strokeWidth={2} />
+    </button>
+  );
 }

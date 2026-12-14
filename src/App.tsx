@@ -3,6 +3,7 @@ import { ru } from './i18n/ru.ts';
 import { InboxPage } from './pages/InboxPage.tsx';
 import { SettingsPage } from './pages/SettingsPage.tsx';
 import { Stub } from './pages/Stub.tsx';
+import { TasksPage } from './pages/TasksPage.tsx';
 import { TreePage } from './pages/TreePage.tsx';
 import { useApp } from './store.ts';
 import { Dialogs } from './ui/Dialogs.tsx';
@@ -23,6 +24,7 @@ export function App() {
   else if (status === 'loading') main = <main />;
   else if (page === 'tree') main = <TreePage />;
   else if (page === 'inbox') main = <InboxPage />;
+  else if (page === 'tasks') main = <TasksPage />;
   else if (page === 'settings') main = <SettingsPage />;
   else main = <Stub title={ru.nav[page]} text={ru.stub[page]} />;
   const panel = status === 'ready' && page === 'tree';

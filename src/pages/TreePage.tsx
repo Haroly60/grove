@@ -16,8 +16,10 @@ function dateLine(now: Date): string {
 export function TreePage() {
   const { spheres, rules, notes, focus, setFocus, open } = useApp();
   const checks = useApp((s) => s.checks);
+  const tasks = useApp((s) => s.tasks);
+  const slices = useApp((s) => s.slices);
   const today = useToday();
-  const input = useMemo(() => gardenTree(spheres, rules, notes, checks, today), [spheres, rules, notes, checks, today]);
+  const input = useMemo(() => gardenTree(spheres, rules, notes, checks, today, tasks, slices), [spheres, rules, notes, checks, today, tasks, slices]);
   const tree = useMemo(() => layoutTree(input), [input]);
   const sphere = focus ? spheres.find((s) => s.id === focus) : undefined;
 

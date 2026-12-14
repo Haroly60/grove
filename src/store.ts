@@ -4,7 +4,8 @@ import { uuidv7 } from './core/ids.ts';
 import type { Value } from './core/oplog.ts';
 import { DEFAULT_MAX_EXPERIMENTS, queueEnd, queueFront, TEMPLATES, type Status } from './core/rules.ts';
 import { connect } from './db/connect.ts';
-import type { Check, Grove, Intention, Item, Note, Rule, Sphere } from './db/grove.ts';
+import type { Check, Grove, Intention, Item, Note, Rule, Slice, Sphere, Task } from './db/grove.ts';
+import { DEFAULT_CAPACITY, type Capacity } from './core/plan.ts';
 import { checkId, type Answer, type Reason } from './core/checks.ts';
 import { DEFAULT_REMINDERS, type ReminderSettings } from './core/reminders.ts';
 import { isTauri } from './db/tauri.ts';
@@ -16,6 +17,7 @@ export type Dialog =
   | { kind: 'rule'; id?: string; sphereId?: string; noteId?: string }
   | { kind: 'templates' }
   | { kind: 'evening'; day: string }
+  | { kind: 'task'; id?: string; sphereId?: string }
   | { kind: 'sphere' };
 
 export interface Toast {
@@ -42,6 +44,9 @@ interface AppState {
   notes: Note[];
   checks: Check[];
   intentions: Intention[];
+  tasks: Task[];
+  slices: Slice[];
+  capacity: Capacity;
   skips: Record<string, string>;
   dayFocus: { day: string; sphereId: string } | null;
   reminders: ReminderSettings;
@@ -81,8 +86,23 @@ interface AppState {
   skipHint(key: string): Promise<void>;
   focusDay(sphereId: string): Promise<void>;
   setReminders(r: Partial<ReminderSettings>): Promise<void>;
+  saveTask(d: TaskDraft, id?: string): Promise<boolean>;
+  toggleSlice(id: string, day: string | null): Promise<void>;
+  shiftTask(id: string, personalDue: string): Promise<void>;
+  deleteTask(id: string): Promise<void>;
+  setCapacity(c: Capacity): Promise<void>;
   setMaxExp(n: number): Promise<void>;
   setHotkey(hk: string): Promise<string | null>;
+}
+
+export interface TaskDraft {
+  title: string;
+  sphere_id: string;
+  estimate_min: number | null;
+  deadline: string | null;
+  personal_due: string | null;
+  important: boolean;
+  steps: { id?: string; title: string; estimate_min: number | null }[];
 }
 
 let toastSeq = 0;
@@ -126,6 +146,9 @@ export const useApp = create<AppState>((set, get) => {
     notes: [],
     checks: [],
     intentions: [],
+    tasks: [],
+    slices: [],
+    capacity: DEFAULT_CAPACITY,
     skips: {},
     dayFocus: null,
     reminders: DEFAULT_REMINDERS,
@@ -172,9 +195,14 @@ export const useApp = create<AppState>((set, get) => {
         g.getMeta('hint_skips'),
         g.getMeta('reminders'),
       ]);
-      const df = await g.getMeta('day_focus');
+      const [df, tasks, slices, capacity] = await Promise.all([g.getMeta('day_focus'), g.tasks(), g.slices(), g.getMeta('capacity')]);
       const live = new Set(spheres.map((s) => s.id));
+      const liveTasks = tasks.filter((t) => live.has(t.sphere_id));
+      const taskIds = new Set(liveTasks.map((t) => t.id));
       set({
+        tasks: liveTasks,
+        slices: slices.filter((s) => taskIds.has(s.task_id)),
+        capacity: capacity ? JSON.parse(capacity) : DEFAULT_CAPACITY,
         spheres,
         // Правила удалённого направления скрыты, но не стёрты: «Отменить» вернёт их вместе с веткой.
         rules: rules.filter((r) => live.has(r.sphere_id)),
@@ -394,6 +422,50 @@ export const useApp = create<AppState>((set, get) => {
     async focusDay(sphereId) {
       await run((g) => g.setMeta('day_focus', JSON.stringify({ day: today(), sphereId })));
       get().setFocus(sphereId);
+    },
+
+    saveTask(d, id) {
+      const items: Item[] = [];
+      const tid = id ?? uuidv7();
+      const fields: Record<string, Value> = {
+        sphere_id: d.sphere_id,
+        title: d.title.trim(),
+        estimate_min: d.estimate_min,
+        deadline: d.deadline,
+        personal_due: d.personal_due,
+        important: d.important ? 1 : 0,
+      };
+      items.push(id ? { op: 'change', entity: 'tasks', id, fields } : { op: 'create', entity: 'tasks', id: tid, fields: { ...fields, created_at: Date.now() } });
+      // Без шагов дело — одна долька с его названием.
+      const steps = d.steps.filter((s) => s.title.trim());
+      const want = steps.length ? steps : [{ id: d.steps.find((s) => s.id)?.id, title: d.title.trim(), estimate_min: null }];
+      const old = get().slices.filter((s) => s.task_id === tid);
+      want.forEach((s, position) => {
+        const f = { title: s.title.trim(), estimate_min: s.estimate_min, position };
+        if (s.id && old.some((o) => o.id === s.id)) items.push({ op: 'change', entity: 'slices', id: s.id, fields: f });
+        else items.push({ op: 'create', entity: 'slices', id: uuidv7(), fields: { ...f, task_id: tid, done_day: null } });
+      });
+      for (const o of old) if (!want.some((s) => s.id === o.id)) items.push({ op: 'change', entity: 'slices', id: o.id, fields: { deleted: 1 } });
+      return run((g) => g.apply(items));
+    },
+
+    async toggleSlice(id, day) {
+      await run((g) => g.change('slices', id, { done_day: day }));
+    },
+
+    async shiftTask(id, personalDue) {
+      const prev = get().tasks.find((t) => t.id === id)?.personal_due ?? null;
+      const ok = await run((g) => g.change('tasks', id, { personal_due: personalDue }));
+      if (ok) get().say(ru.tasks.shifted, () => get().grove!.change('tasks', id, { personal_due: prev }).then(get().reload));
+    },
+
+    async deleteTask(id) {
+      const ok = await run((g) => g.remove('tasks', id));
+      if (ok) get().say(ru.tasks.deleted, () => get().grove!.change('tasks', id, { deleted: 0 }).then(get().reload));
+    },
+
+    async setCapacity(c) {
+      await run((g) => g.setMeta('capacity', JSON.stringify(c)));
     },
 
     async setReminders(r) {

@@ -58,6 +58,28 @@ export interface Intention {
   deleted: number;
 }
 
+export interface Task {
+  id: string;
+  sphere_id: string;
+  title: string;
+  estimate_min: number | null;
+  deadline: string | null;
+  personal_due: string | null;
+  important: number;
+  created_at: number;
+  deleted: number;
+}
+
+export interface Slice {
+  id: string;
+  task_id: string;
+  title: string;
+  estimate_min: number | null;
+  position: number;
+  done_day: string | null;
+  deleted: number;
+}
+
 export type Item = { op: 'create' | 'change'; entity: Entity; id: string; fields: Record<string, Value> };
 
 export interface Grove {
@@ -71,6 +93,8 @@ export interface Grove {
   notes(): Promise<Note[]>;
   rules(): Promise<Rule[]>;
   checks(): Promise<Check[]>;
+  tasks(): Promise<Task[]>;
+  slices(): Promise<Slice[]>;
   intentions(): Promise<Intention[]>;
   /** Создать или обновить запись с известным id (отметка за день). */
   upsert(entity: Entity, id: string, fields: Record<string, Value>): Promise<void>;
@@ -173,6 +197,12 @@ export async function openGrove(db: Db, clock: () => number = Date.now): Promise
     },
     rules() {
       return db.select<Rule>(`SELECT * FROM rules WHERE deleted = 0 ORDER BY created_at`);
+    },
+    tasks() {
+      return db.select<Task>(`SELECT * FROM tasks WHERE deleted = 0 ORDER BY created_at`);
+    },
+    slices() {
+      return db.select<Slice>(`SELECT * FROM slices WHERE deleted = 0 ORDER BY task_id, position`);
     },
     checks() {
       return db.select<Check>(`SELECT * FROM checks WHERE deleted = 0 ORDER BY day`);

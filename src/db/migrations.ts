@@ -85,6 +85,35 @@ export const MIGRATIONS: { version: number; sql: string[] }[] = [
       )`,
     ],
   },
+  {
+    version: 4,
+    sql: [
+      `CREATE TABLE tasks (
+        id TEXT PRIMARY KEY,
+        sphere_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        estimate_min INTEGER,
+        deadline TEXT,
+        personal_due TEXT,
+        important INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted INTEGER NOT NULL DEFAULT 0
+      )`,
+      // Дело всегда из 1–12 долек: без шагов — одна долька с названием дела (§6.1).
+      `CREATE TABLE slices (
+        id TEXT PRIMARY KEY,
+        task_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        estimate_min INTEGER,
+        position INTEGER NOT NULL DEFAULT 0,
+        done_day TEXT,
+        updated_at TEXT NOT NULL,
+        deleted INTEGER NOT NULL DEFAULT 0
+      )`,
+      `CREATE INDEX slices_task ON slices(task_id)`,
+    ],
+  },
 ];
 
 export async function migrate(db: Db): Promise<number> {

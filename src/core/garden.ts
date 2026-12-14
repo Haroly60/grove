@@ -1,6 +1,7 @@
 // Данные приложения → вход раскладки дерева (DESIGN §8.1).
 import { branchState, dueRules, stageOf, score, type CheckLike } from './checks.ts';
 import { versionChain, type RuleLike } from './rules.ts';
+import { dueSoon, type SliceLike, type TaskLike } from './plan.ts';
 import type { TreeIn } from './tree.ts';
 
 export function gardenTree(
@@ -9,6 +10,8 @@ export function gardenTree(
   notes: { id: string; kind: string }[],
   checks: CheckLike[],
   today: string,
+  tasks: TaskLike[] = [],
+  slices: SliceLike[] = [],
 ): TreeIn {
   const self = notes.filter((n) => n.kind === 'self');
   const toRules = new Set(rules.map((r) => r.source_note_id).filter(Boolean));
@@ -32,7 +35,16 @@ export function gardenTree(
           stage: stageOf(r, checks, versionChain(rules, r.id).map((v) => v.id)),
           keptToday: checks.some((c) => c.target_id === r.id && c.day === today && c.answer === 'yes'),
         })),
-        tasks: [],
+        // Плоды: несобранные дела и собранные сегодня (видно, что сделано).
+        tasks: tasks
+          .filter((t) => t.sphere_id === s.id)
+          .map((t) => {
+            const mine = slices.filter((x) => x.task_id === t.id);
+            const done = mine.filter((x) => x.done_day);
+            return { t, mine, done };
+          })
+          .filter(({ mine, done }) => mine.length && (done.length < mine.length || done.some((x) => x.done_day === today)))
+          .map(({ t, mine, done }) => ({ id: t.id, slices: mine.length, done: done.length, dueSoon: done.length < mine.length && dueSoon(t, today) })),
       };
     }),
     roots: { total: self.length, toRules: self.filter((n) => toRules.has(n.id)).length },

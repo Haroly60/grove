@@ -2,6 +2,7 @@
 import { useEffect } from 'react';
 import { dayKey } from '../core/day.ts';
 import { dueReminder, type Reminder } from '../core/reminders.ts';
+import { dueSoon, isDone } from '../core/plan.ts';
 import { isTauri } from '../db/tauri.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp } from '../store.ts';
@@ -29,7 +30,10 @@ export function useReminders(): void {
         const n = await import('@tauri-apps/plugin-notification');
         let ok = await n.isPermissionGranted();
         if (!ok) ok = (await n.requestPermission()) === 'granted';
-        if (ok) n.sendNotification({ title: ru.app, body: r === 'evening' ? ru.reminders.evening(ev.total - ev.answered) : ru.reminders.morning });
+        // §10: личные дедлайны — за день и утром в день; приходят вместе с утренним напоминанием (лимит 4 в день).
+        const due = st.tasks.filter((t) => !isDone(t.id, st.slices) && dueSoon(t, day)).map((t) => `«${t.title}» — ${t.personal_due! <= day ? ru.reminders.dueToday : ru.reminders.dueTomorrow}`);
+        const body = r === 'evening' ? ru.reminders.evening(ev.total - ev.answered) : [ru.reminders.morning, ...due].join('\n');
+        if (ok) n.sendNotification({ title: ru.app, body });
         // Клик по уведомлению на Windows/Linux плагин не передаёт — готовим проверку к открытию окна.
         if (r === 'evening' && !st.dialog) st.open({ kind: 'evening', day });
       } catch {

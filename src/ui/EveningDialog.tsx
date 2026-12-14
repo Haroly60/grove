@@ -128,7 +128,15 @@ export function EveningDialog({ day }: { day: string }) {
 }
 
 function Summary({ day, steps, onClose }: { day: string; steps: Step[]; onClose: () => void }) {
-  const { checks, notes, go } = useApp();
+  const { checks, notes, go, slices, tasks } = useApp();
+  // §7.2: сделанные дольки дня — тем же списком.
+  const doneSlices = slices
+    .filter((s) => s.done_day === day)
+    .map((s) => {
+      const t = tasks.find((x) => x.id === s.task_id);
+      const one = slices.filter((x) => x.task_id === s.task_id).length === 1;
+      return { id: s.id, text: one || !t ? (t?.title ?? s.title) : `${t.title}: ${s.title}` };
+    });
   const mine = steps.map((s) => ({ s, c: checks.find((c) => c.target_id === s.id && c.day === day) }));
   const done = mine.filter((x) => x.c && (x.c.answer === 'yes' || x.c.answer === 'partial'));
   const missed = mine.filter((x) => x.c && x.c.answer === 'no');
@@ -136,8 +144,8 @@ function Summary({ day, steps, onClose }: { day: string; steps: Step[]; onClose:
   const inbox = notes.filter((n) => n.kind === 'inbox').length;
   return (
     <Modal title={ru.evening.summary} onClose={onClose} footer={<><span className="flex-1" /><Primary onClick={onClose}>{ru.evening.done}</Primary></>}>
-      {!steps.length && <p className="text-muted">{ru.evening.nothing}</p>}
-      {done.length > 0 && (
+      {!steps.length && !doneSlices.length && <p className="text-muted">{ru.evening.nothing}</p>}
+      {(done.length > 0 || doneSlices.length > 0) && (
         <section className="mb-5">
           <div className="mb-1 text-sm font-semibold text-muted">{ru.evening.kept}</div>
           {done.map(({ s, c }) => (
@@ -145,6 +153,12 @@ function Summary({ day, steps, onClose }: { day: string; steps: Step[]; onClose:
               <i className="size-[5px] shrink-0 translate-y-[-2px] rounded-full bg-accent" />
               <span className="flex-1">{s.text}</span>
               {c!.answer === 'partial' && <span className="text-sm text-faint">{ru.evening.partial}</span>}
+            </div>
+          ))}
+          {doneSlices.map((s) => (
+            <div key={s.id} className="flex items-baseline gap-3 border-t border-line py-2.5 first:border-t-0">
+              <i className="size-[5px] shrink-0 translate-y-[-2px] rounded-full bg-fruit" />
+              <span className="flex-1">{s.text}</span>
             </div>
           ))}
         </section>

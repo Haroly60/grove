@@ -196,7 +196,7 @@ export function morningHint(input: {
     if (!t.personal_due || t.startedSlices > 0) continue;
     const d = daysBetween(today, t.personal_due);
     if (d < 0 || d > 1) continue;
-    cands.push({ kind: 'task', key: `task:${t.id}`, taskId: t.id, text: `«${t.name}» — личный срок ${d === 0 ? 'сегодня' : 'завтра'}, а шагов ещё не было. Начать с первого?` });
+    cands.push({ kind: 'task', key: `task:${t.id}`, taskId: t.id, text: `«${t.name}» — личный срок ${d === 0 ? 'сегодня' : 'завтра'}, а ни один шаг ещё не сделан.` });
   }
 
   // 3. Эксперимент заканчивается через ≤ 2 дня.

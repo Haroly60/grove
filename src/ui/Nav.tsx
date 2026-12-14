@@ -41,8 +41,10 @@ function Item({ page, Icon, label, count = 0, n }: { page: Page; Icon: LucideIco
 export function Nav({ compact }: { compact: boolean }) {
   const { spheres, rules, notes, focus, page, setFocus } = useApp();
   const checks = useApp((s) => s.checks);
+  const tasks = useApp((s) => s.tasks);
+  const slices = useApp((s) => s.slices);
   const today = useToday();
-  const branches = useMemo(() => gardenTree(spheres, rules, notes, checks, today).branches, [spheres, rules, notes, checks, today]);
+  const branches = useMemo(() => gardenTree(spheres, rules, notes, checks, today, tasks, slices).branches, [spheres, rules, notes, checks, today, tasks, slices]);
   const inbox = notes.filter((x) => x.kind === 'inbox').length;
   const n = compact ? NARROW.panel : NARROW.plain;
   return (

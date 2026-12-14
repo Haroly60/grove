@@ -3,9 +3,10 @@ import { useEffect, useState } from 'react';
 import { isTauri } from '../db/tauri.ts';
 import { X } from 'lucide-react';
 import { addDays, dueRules, morningHint } from '../core/checks.ts';
+import { isDone, plan, sliceMinutes, fmtMin, todayTasks } from '../core/plan.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp } from '../store.ts';
-import { Act, inputCls, Primary, Quiet, SectionHead } from './kit.tsx';
+import { Act, CheckDot, inputCls, Primary, Quiet, SectionHead } from './kit.tsx';
 
 function Line({ children }: { children: React.ReactNode }) {
   return (
@@ -51,13 +52,18 @@ export function Morning({ today }: { today: string }) {
     const s = st.spheres.find((x) => x.id === st.dayFocus!.sphereId);
     if (s) return <Line>{ru.morning.focused(s.name)}</Line>;
   }
-  const hint = morningHint({ today, spheres: st.spheres, rules: st.rules, checks: st.checks, tasks: [], inboxCount: inbox, skipped: st.skips });
+  const tasks = st.tasks
+    .filter((t) => !isDone(t.id, st.slices))
+    .map((t) => ({ id: t.id, name: t.title, personal_due: t.personal_due, startedSlices: st.slices.filter((s) => s.task_id === t.id && s.done_day).length }));
+  const hint = morningHint({ today, spheres: st.spheres, rules: st.rules, checks: st.checks, tasks, inboxCount: inbox, skipped: st.skips });
   if (!hint) return null;
   const act =
     hint.kind === 'sphere' ? (
       <Act onClick={() => void st.focusDay(hint.sphereId)}>{ru.morning.focus}</Act>
     ) : hint.kind === 'rule' ? (
       <Act onClick={() => st.open({ kind: 'rule', id: hint.ruleId })}>{ru.morning.open}</Act>
+    ) : hint.kind === 'task' ? (
+      <Act onClick={() => st.open({ kind: 'task', id: hint.taskId })}>{ru.morning.firstStep}</Act>
     ) : hint.kind === 'inbox' ? (
       <Act onClick={() => st.go('inbox')}>{ru.morning.sortInbox}</Act>
     ) : null;
@@ -146,5 +152,47 @@ export function AutostartAsk() {
         {ru.reminders.off}
       </Quiet>
     </Line>
+  );
+}
+
+/** «Собрать сегодня» (DESIGN §6, SPEC §3.2): до трёх дел из плана, их шаги на сегодня — отметка одним нажатием. */
+export function TodayTasks({ today }: { today: string }) {
+  const st = useApp();
+  const p = plan(st.tasks, st.slices, st.capacity, today);
+  // Дела дня по плану + те, где сегодня уже что-то отмечено (чтобы можно было снять отметку).
+  const doneToday = st.slices.filter((s) => s.done_day === today).map((s) => s.task_id);
+  const ids = [...new Set([...todayTasks(p, today), ...doneToday])].slice(0, 3);
+  if (!st.tasks.length)
+    return (
+      <p className="text-muted">
+        {ru.tasks.todayEmpty} <Act onClick={() => st.open({ kind: 'task' })}>{ru.tasks.add}</Act>
+      </p>
+    );
+  if (!ids.length) return null;
+  const planned = new Set(p.days[0]?.items.map((i) => i.sliceId));
+  return (
+    <section>
+      <SectionHead title={ru.tasks.today} aside={p.days[0] ? ru.tasks.loadOf(fmtMin(p.days[0].load), fmtMin(p.days[0].cap)) : undefined} />
+      {ids.map((id) => {
+        const t = st.tasks.find((x) => x.id === id)!;
+        const mine = st.slices.filter((s) => s.task_id === id);
+        const mins = sliceMinutes(t, mine);
+        const rows = mine.filter((s) => planned.has(s.id) || s.done_day === today);
+        return (
+          <div key={id} className="border-t border-line py-2 first:border-t-0">
+            <button className="text-left font-medium hover:text-accent" onClick={() => st.open({ kind: 'task', id })}>
+              {t.title}
+            </button>
+            {rows.map((s) => (
+              <div key={s.id} className="mt-1.5 flex items-center gap-2.5 text-muted">
+                <CheckDot on={!!s.done_day} label={`${t.title}: ${s.title}`} onToggle={() => void st.toggleSlice(s.id, s.done_day ? null : today)} />
+                <span className={`flex-1 ${s.done_day ? 'text-faint line-through' : ''}`}>{mine.length > 1 ? s.title : ru.tasks.oneStep}</span>
+                <span className="text-sm text-faint">{fmtMin(mins.get(s.id) ?? 0)}</span>
+              </div>
+            ))}
+          </div>
+        );
+      })}
+    </section>
   );
 }
