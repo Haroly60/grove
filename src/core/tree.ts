@@ -42,7 +42,7 @@ export interface TreeIn {
 
 export interface Box { x: number; y: number; w: number; h: number }
 export interface Label { name: string; today: string; x: number; y: number; anchor: 'start' | 'end'; box: Box; dormant: boolean }
-export interface BranchOut { id: string; shapes: Shape[]; halos: Shape[]; label: Label; hit: string; /** рамка ветки с подписью — для зума */ box: Box }
+export interface BranchOut { id: string; shapes: Shape[]; halos: Shape[]; label: Label; hit: string; /** рамка ветки с подписью — для зума */ box: Box; /** пучки листьев и плоды — подписи других веток их обходят */ obstacles: Box[] }
 export interface TreeOut {
   viewBox: [number, number, number, number];
   ground: Shape;
@@ -180,7 +180,8 @@ export function layoutTree(input: TreeIn): TreeOut {
     return { viewBox: fit(bb, 760, 640), ground, roots, trunk, branches: [], empty: true };
   }
 
-  const height = 230 + 210 * Math.min(1, n / 6);
+  // После 6 направлений ствол растёт дальше: веткам одной стороны нужно ~70 px под пучок с цветком.
+  const height = 230 + 210 * Math.min(1, n / 6) + 46 * Math.max(0, n - 6);
   const T0: P = [TX, GY], TC: P = [TX - 14, GY - height * 0.42], T1: P = [TX + 6, GY - height];
   const baseW = 30 + Math.min(30, 6 * Math.log2(1 + input.kept));
   const trunk: Shape[] = [
@@ -190,6 +191,8 @@ export function layoutTree(input: TreeIn): TreeOut {
   ];
 
   const treeBb = bb;
+  /** Пучки и плоды уже разложенных (нижних) веток — плоды верхних их обходят. */
+  const taken: Box[] = [];
   const branches: BranchOut[] = input.branches.map((b, i) => {
     const bb = new Tee(treeBb);
     const r = rng(b.id);
@@ -202,21 +205,12 @@ export function layoutTree(input: TreeIn): TreeOut {
     const L = (150 + 180 * growth) * (n > 8 ? 1 - 0.4 * frac : 1 - 0.15 * frac);
     const tip: P = [b0[0] + side * Math.cos(ang) * L, b0[1] + Math.sin(ang) * L];
     const ctrl: P = [(b0[0] + tip[0]) / 2 - side * 8, (b0[1] + tip[1]) / 2 + 22 + r() * 8];
-    const shapes: Shape[] = [], halos: Shape[] = [];
+    const shapes: Shape[] = [], halos: Shape[] = [], obstacles: Box[] = [];
+    const circ = (x: number, y: number, rad: number): Box => ({ x: x - rad, y: y - rad, w: rad * 2, h: rad * 2 });
     shapes.push(taper(b0, ctrl, tip, 5 + 9 * growth, 2.5, 'bark', bb));
 
     const dorm = b.dormant;
     const k = Math.min(1, (L * 0.62) / Math.max(1, b.rules.length * 40));
-
-    b.tasks.forEach((tk, j) => {
-      const u = Math.min(0.9, 0.42 + j * (0.45 / Math.max(1, b.tasks.length))), p = q(b0, ctrl, tip, u);
-      const end: P = [p[0] + side * (6 + j * 4), p[1] + 26];
-      shapes.push(taper(p, [p[0] + side * 2, p[1] + 12], end, 2.6, 1.2, 'bark', bb));
-      const R = Math.min(16, 8 + tk.slices * 1.2) * Math.max(0.75, k);
-      const cy = end[1] + R - 1;
-      bb.add(end[0], cy, R + 5);
-      shapes.push(...fruitShapes(end[0], cy, R, Math.max(1, tk.slices), Math.min(tk.done, tk.slices), tk.dueSoon));
-    });
 
     b.rules.forEach((ru, j) => {
       const u = b.rules.length === 1 ? 0.7 : 0.28 + 0.66 * (j / (b.rules.length - 1));
@@ -228,6 +222,7 @@ export function layoutTree(input: TreeIn): TreeOut {
         ? { k: 'circle', cx: end[0], cy: end[1] - 6 * k, r: hr, fill: 'dormant', opacity: 0.45 }
         : { k: 'circle', cx: end[0], cy: end[1] - 6 * k, r: hr, fill: 'accent-soft' });
       bb.add(end[0], end[1] - 6 * k, hr);
+      obstacles.push(circ(end[0], end[1] - 6 * k, hr));
       shapes.push(taper(p, [p[0] + side * 3, p[1] - tl * 0.5], end, 3.2, 1.3, 'bark', bb));
       const cnt = LEAVES[ru.stage];
       for (let m = 0; m < cnt; m++) {
@@ -245,10 +240,42 @@ export function layoutTree(input: TreeIn): TreeOut {
         }
         shapes.push({ k: 'circle', cx: fx, cy: fy, r: 2.4 * k, fill: dorm ? 'dormant' : 'accent' });
         bb.add(fx, fy, 12 * k);
+        obstacles.push(circ(fx, fy, 12 * k));
       }
       if (ru.keptToday) shapes.push({ k: 'circle', cx: p[0], cy: p[1] + 7, r: 2.5, fill: 'accent' });
     });
 
+    b.tasks.forEach((tk, j) => {
+      const R = Math.min(16, 8 + tk.slices * 1.2) * Math.max(0.75, k);
+      const at = (u: number) => {
+        const p = q(b0, ctrl, tip, u), end: P = [p[0] + side * (6 + j * 4), p[1] + 26];
+        return { p, end, cy: end[1] + R - 1 };
+      };
+      // Плод висит под веткой; если ложится на пучок или плод нижней ветки — сдвигаем вдоль ветки.
+      const u0 = Math.min(0.9, 0.42 + j * (0.45 / Math.max(1, b.tasks.length)));
+      // Кандидаты — от исходного места наружу; ни один не свободен — меньшее перекрытие.
+      const area = (c: ReturnType<typeof at>) => {
+        const f = circ(c.end[0], c.cy, R + 4);
+        return taken.concat(obstacles).reduce((sum, o) => {
+          const w = Math.min(f.x + f.w, o.x + o.w) - Math.max(f.x, o.x), h = Math.min(f.y + f.h, o.y + o.h) - Math.max(f.y, o.y);
+          return sum + (w > 0 && h > 0 ? w * h : 0);
+        }, 0);
+      };
+      let pos = at(u0), best = area(pos);
+      for (let d = 0.05; best > 0 && d <= 0.75; d += 0.05)
+        for (const u of [u0 + d, u0 - d]) {
+          if (u < 0.15 || u > 0.97) continue;
+          const c = at(u), v = area(c);
+          if (v < best) [pos, best] = [c, v];
+        }
+      const { p, end, cy } = pos;
+      shapes.push(taper(p, [p[0] + side * 2, p[1] + 12], end, 2.6, 1.2, 'bark', bb));
+      bb.add(end[0], cy, R + 5);
+      obstacles.push(circ(end[0], cy, R + 4));
+      shapes.push(...fruitShapes(end[0], cy, R, Math.max(1, tk.slices), Math.min(tk.done, tk.slices), tk.dueSoon));
+    });
+
+    taken.push(...obstacles);
     const anchor = side > 0 ? 'start' : 'end';
     const lbl = { name: b.name, today: b.today, x: tip[0] + side * 12, y: tip[1] - 4, anchor, dormant: dorm } as const;
     return {
@@ -257,11 +284,12 @@ export function layoutTree(input: TreeIn): TreeOut {
       halos,
       label: { ...lbl, box: labelBox(lbl) },
       box: bb.toBox(),
+      obstacles,
       hit: `M${f(b0[0])} ${f(b0[1])}Q${f(ctrl[0])} ${f(ctrl[1])} ${f(tip[0])} ${f(tip[1])}`,
     };
   });
 
-  separateLabels(branches.map((b) => b.label));
+  separateLabels(branches.map((b) => b.label), branches.map((b) => b.obstacles));
   for (const b of branches) {
     bb.box(b.label.box);
     const x0 = Math.min(b.box.x, b.label.box.x), y0 = Math.min(b.box.y, b.label.box.y);
@@ -271,10 +299,25 @@ export function layoutTree(input: TreeIn): TreeOut {
   return { viewBox: fit(bb, 760, 640), ground, roots, trunk, branches, empty: false };
 }
 
-/** Подписи не пересекаются: верхнюю из пары сдвигаем вверх (ветки идут снизу вверх). */
-function separateLabels(labels: Label[]): void {
-  for (let pass = 0; pass < 30; pass++) {
+/** Подписи не пересекаются друг с другом и с пучками/плодами чужих веток: верхнюю из пары сдвигаем вверх
+ * (ветки идут снизу вверх); подпись, лёгшую на чужой пучок, поднимаем над ним. */
+function separateLabels(labels: Label[], obstacles: Box[][]): void {
+  const lift = (l: Label, dy: number) => {
+    l.y -= dy;
+    l.box = { ...l.box, y: l.box.y - dy };
+  };
+  for (let pass = 0; pass < 40; pass++) {
     let moved = false;
+    labels.forEach((l, i) =>
+      obstacles.forEach((obs, j) => {
+        if (i === j) return;
+        for (const o of obs)
+          if (overlaps(l.box, o, 4)) {
+            lift(l, l.box.y + l.box.h + 4 - o.y + 1);
+            moved = true;
+          }
+      }),
+    );
     for (let a = 0; a < labels.length; a++) {
       for (let b = a + 1; b < labels.length; b++) {
         const A = labels[a], B = labels[b];

@@ -103,9 +103,10 @@ function LoadBars({ days, today }: { days: DayPlan[]; today: string }) {
             className="flex flex-col items-center gap-1.5"
             title={`${inDay(d.day, today)}: ${ru.tasks.loadOf(fmtMin(d.load), fmtMin(d.cap))}`}
           >
-            <div className="relative w-full" style={{ height: H }}>
-              <div className="absolute bottom-0 w-full rounded-md bg-surface-2" style={{ height: capH }} />
-              <div className={`absolute bottom-0 w-full rounded-md ${over ? 'bg-fruit' : 'bg-accent'}`} style={{ height: loadH + overH, opacity: over ? 1 : 0.85 }} />
+            {/* Столбец не шире 24 px — остальное воздух; фон-ёмкость той же ширины, скругление только сверху. */}
+            <div className="relative w-6" style={{ height: H }}>
+              <div className="absolute bottom-0 w-full rounded-t bg-surface-2" style={{ height: capH }} />
+              <div className={`absolute bottom-0 w-full rounded-t ${over ? 'bg-fruit' : 'bg-accent'}`} style={{ height: loadH + overH }} />
             </div>
             <span className={`text-xs ${d.day === today ? 'font-semibold text-fg' : wd === 0 || wd === 6 ? 'text-faint' : 'text-muted'}`}>{ru.tasks.week[wd]}</span>
             <span className="-mt-1.5 text-xs text-faint">{d.day.slice(8).replace(/^0/, '')}</span>

@@ -37,10 +37,21 @@ describe('раскладка дерева', () => {
           for (let b = a + 1; b < labels.length; b++) expect(boxesOverlap(labels[a], labels[b])).toBe(false);
           const l = labels[a];
           expect(l.x >= x && l.y >= y && l.x + l.w <= x + w && l.y + l.h <= y + h).toBe(true);
+          // и не лежит на пучках/плодах других веток
+          t.branches.forEach((o, j) => j !== a && o.obstacles.forEach((ob) => expect(boxesOverlap(l, ob)).toBe(false)));
         }
       });
     }
   }
+
+  for (const n of [4, 6, 8, 10, 12])
+    it(`${n} направлений: плоды не ложатся на пучки и плоды`, () => {
+      const t = layoutTree(tree(n, 2));
+      const all = t.branches.flatMap((b, i) => b.obstacles.map((o) => ({ o, i })));
+      // плоды — последние obstacles ветки (по числу дел)
+      const fruits = t.branches.flatMap((b, i) => b.obstacles.slice(b.obstacles.length - tree(n, 2).branches[i].tasks.length).map((o) => ({ o, i })));
+      for (const f of fruits) for (const x of all) if (x.o !== f.o) expect(boxesOverlap(f.o, x.o)).toBe(false);
+    });
 
   it('число листьев растёт со стадией: 3, 5, 7, 9, 11', () => {
     const counts = [0, 1, 2, 3, 4].map((stage) => {

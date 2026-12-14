@@ -4,7 +4,7 @@ import { ru } from '../i18n/ru.ts';
 import { useApp } from '../store.ts';
 import { Act, Chip, inputCls, Modal, Primary, Quiet, ruleText } from './kit.tsx';
 
-interface Step {
+export interface Step {
   id: string;
   text: string;
   sub: string;
@@ -19,13 +19,10 @@ const ANSWERS: [Answer, string][] = [
   ['na', 'Не было повода'],
 ];
 
-/** Вечерняя проверка (SPEC §3.4): ответ одним нажатием, при «Нет»/«Частично» — одна причина, потом итог дня. */
-export function EveningDialog({ day }: { day: string }) {
-  const st = useApp();
-  const close = () => st.open(null);
-  const steps: Step[] = useMemo(() => {
-    const sphere = (id: string) => st.spheres.find((s) => s.id === id)?.name ?? '';
-    return [
+/** Пункты дня: правила с поводом, намерения, выбранные варианты против проблем. */
+export function daySteps(st: ReturnType<typeof useApp.getState>, day: string): Step[] {
+  const sphere = (id: string) => st.spheres.find((s) => s.id === id)?.name ?? '';
+  return [
       ...dueRules(st.rules, st.checks, day).map((r) => ({
         id: r.id,
         text: ruleText(r),
@@ -40,10 +37,16 @@ export function EveningDialog({ day }: { day: string }) {
           sub: `${st.problems.find((p) => p.id === a.problem_id)?.name ?? ''} · ${ru.problems.helped}`,
           option: true,
         })),
-    ];
-    // Шаги фиксируются при открытии: ответы не должны перестраивать список на ходу.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [day]);
+  ];
+}
+
+/** Вечерняя проверка (SPEC §3.4): ответ одним нажатием, при «Нет»/«Частично» — одна причина, потом итог дня. */
+export function EveningDialog({ day }: { day: string }) {
+  const st = useApp();
+  const close = () => st.open(null);
+  // Шаги фиксируются при открытии: ответы не должны перестраивать список на ходу.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const steps: Step[] = useMemo(() => daySteps(st, day), [day]);
   const answerOf = (id: string) => st.checks.find((c) => c.target_id === id && c.day === day);
   const firstOpen = steps.findIndex((s) => !answerOf(s.id));
   const [i, setI] = useState(firstOpen < 0 ? steps.length : firstOpen);
@@ -138,6 +141,15 @@ export function EveningDialog({ day }: { day: string }) {
 }
 
 function Summary({ day, steps, onClose }: { day: string; steps: Step[]; onClose: () => void }) {
+  return (
+    <Modal title={ru.evening.summary} onClose={onClose} footer={<><span className="flex-1" /><Primary onClick={onClose}>{ru.evening.done}</Primary></>}>
+      <DaySummary day={day} steps={steps} onLeave={onClose} />
+    </Modal>
+  );
+}
+
+/** Итог дня (§7.2): списком, не процентами; сравнение с тем же днём недели. */
+export function DaySummary({ day, steps, onLeave, empty = ru.evening.nothing }: { day: string; steps: Step[]; onLeave?: () => void; empty?: string }) {
   const { checks, notes, go, slices, tasks } = useApp();
   // §7.2: сделанные дольки дня — тем же списком.
   const doneSlices = slices
@@ -154,8 +166,8 @@ function Summary({ day, steps, onClose }: { day: string; steps: Step[]; onClose:
   const cmp = weekdayComparison(checks, day);
   const inbox = notes.filter((n) => n.kind === 'inbox').length;
   return (
-    <Modal title={ru.evening.summary} onClose={onClose} footer={<><span className="flex-1" /><Primary onClick={onClose}>{ru.evening.done}</Primary></>}>
-      {!steps.length && !doneSlices.length && <p className="text-muted">{ru.evening.nothing}</p>}
+    <>
+      {!done.length && !missed.length && !doneSlices.length && <p className="mb-4 text-muted">{steps.length ? ru.evening.noAnswers : empty}</p>}
       {(done.length > 0 || doneSlices.length > 0) && (
         <section className="mb-5">
           <div className="mb-1 text-sm font-semibold text-muted">{ru.evening.kept}</div>
@@ -195,7 +207,7 @@ function Summary({ day, steps, onClose }: { day: string; steps: Step[]; onClose:
           {ru.evening.inbox(inbox)}{' '}
           <Act
             onClick={() => {
-              onClose();
+              onLeave?.();
               go('inbox');
             }}
           >
@@ -203,6 +215,6 @@ function Summary({ day, steps, onClose }: { day: string; steps: Step[]; onClose:
           </Act>
         </p>
       )}
-    </Modal>
+    </>
   );
 }

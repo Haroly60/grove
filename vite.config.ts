@@ -10,13 +10,20 @@ function devDb(): Plugin {
     apply: 'serve',
     async configureServer(server) {
       const { nodeDb } = await import('./src/db/node-sqlite.ts');
-      const db = nodeDb(process.env.GROVE_DEV_DB ?? ':memory:');
+      // Соединение по текущему GROVE_DEV_DB: скрипт скриншотов переключает базы, не перезапуская сервер.
+      const open = new Map<string, ReturnType<typeof nodeDb>>();
+      const conn = () => {
+        const path = process.env.GROVE_DEV_DB ?? ':memory:';
+        if (!open.has(path)) open.set(path, nodeDb(path));
+        return open.get(path)!;
+      };
       server.middlewares.use('/__grove/db', (req, res) => {
         let body = '';
         req.on('data', (c) => (body += c));
         req.on('end', async () => {
           try {
             const m = JSON.parse(body);
+            const db = conn();
             const out = m.op === 'select' ? await db.select(m.sql, m.params) : await db.batch(m.stmts);
             res.setHeader('content-type', 'application/json');
             res.end(JSON.stringify(out ?? null));

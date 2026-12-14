@@ -97,7 +97,7 @@ export function Panel() {
             ))}
           </section>
         )}
-        <div className="sticky bottom-0 -mb-5 mt-auto flex items-center gap-4 bg-panel pt-2 pb-5">
+        <div className="sticky bottom-0 -mx-6 -mb-5 mt-auto flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line bg-panel px-6 pt-3 pb-5 [&>*]:whitespace-nowrap">
           <Primary onClick={() => open({ kind: 'rule', sphereId: focus })}>{ru.panel.addRule}</Primary>
           <Act onClick={() => open({ kind: 'task', sphereId: focus })}>{ru.tasks.add}</Act>
           <Act onClick={() => st.go('problem')}>{ru.problems.title}</Act>
@@ -129,7 +129,7 @@ export function Panel() {
         )}
       </section>
       <Group title={ru.panel.queue} rules={q} sub={(r, i) => join(sphereName(r.sphere_id), i === 0 ? ru.panel.next : '')} />
-      <div className="sticky bottom-0 -mb-5 mt-auto bg-panel pt-2 pb-5">
+      <div className="sticky bottom-0 -mx-6 -mb-5 mt-auto border-t border-line bg-panel px-6 pt-3 pb-5">
         {evening ? (
           <Act onClick={() => open({ kind: 'rule' })}>+ {ru.panel.newRule}</Act>
         ) : (

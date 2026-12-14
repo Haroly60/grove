@@ -5,6 +5,7 @@ import { SettingsPage } from './pages/SettingsPage.tsx';
 import { Stub } from './pages/Stub.tsx';
 import { TasksPage } from './pages/TasksPage.tsx';
 import { ProblemsPage } from './pages/ProblemsPage.tsx';
+import { StatsPage } from './pages/StatsPage.tsx';
 import { TreePage } from './pages/TreePage.tsx';
 import { useApp } from './store.ts';
 import { Dialogs } from './ui/Dialogs.tsx';
@@ -27,8 +28,8 @@ export function App() {
   else if (page === 'inbox') main = <InboxPage />;
   else if (page === 'tasks') main = <TasksPage />;
   else if (page === 'problem') main = <ProblemsPage />;
-  else if (page === 'settings') main = <SettingsPage />;
-  else main = <Stub title={ru.nav[page]} text={ru.stub[page]} />;
+  else if (page === 'stats') main = <StatsPage />;
+  else main = <SettingsPage />;
   const panel = status === 'ready' && page === 'tree';
 
   return (
