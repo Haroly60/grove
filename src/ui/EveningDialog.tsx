@@ -1,0 +1,179 @@
+import { useMemo, useState } from 'react';
+import { dueRules, REASON_TEXT, REASONS, weekdayComparison, type Answer, type Reason } from '../core/checks.ts';
+import { ru } from '../i18n/ru.ts';
+import { useApp } from '../store.ts';
+import { Act, Chip, inputCls, Modal, Primary, Quiet, ruleText } from './kit.tsx';
+
+interface Step {
+  id: string;
+  text: string;
+  sub: string;
+}
+
+const ANSWERS: [Answer, string][] = [
+  ['yes', 'Да'],
+  ['partial', 'Частично'],
+  ['no', 'Нет'],
+  ['na', 'Не было повода'],
+];
+
+/** Вечерняя проверка (SPEC §3.4): ответ одним нажатием, при «Нет»/«Частично» — одна причина, потом итог дня. */
+export function EveningDialog({ day }: { day: string }) {
+  const st = useApp();
+  const close = () => st.open(null);
+  const steps: Step[] = useMemo(() => {
+    const sphere = (id: string) => st.spheres.find((s) => s.id === id)?.name ?? '';
+    return [
+      ...dueRules(st.rules, st.checks, day).map((r) => ({
+        id: r.id,
+        text: ruleText(r),
+        sub: r.status === 'habit' ? `${sphere(r.sphere_id)} · ${ru.evening.habitCheck}` : sphere(r.sphere_id),
+      })),
+      ...st.intentions.filter((i) => i.day === day).map((i) => ({ id: i.id, text: i.text, sub: ru.evening.intention })),
+    ];
+    // Шаги фиксируются при открытии: ответы не должны перестраивать список на ходу.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [day]);
+  const answerOf = (id: string) => st.checks.find((c) => c.target_id === id && c.day === day);
+  const firstOpen = steps.findIndex((s) => !answerOf(s.id));
+  const [i, setI] = useState(firstOpen < 0 ? steps.length : firstOpen);
+  const [phase, setPhase] = useState<'answer' | 'reason' | 'other'>('answer');
+  const [other, setOther] = useState('');
+  const step = steps[i];
+  const cur = step ? answerOf(step.id) : undefined;
+
+  const next = () => {
+    setPhase('answer');
+    setOther('');
+    setI((x) => x + 1);
+  };
+
+  async function pick(a: Answer) {
+    if (!(await st.answer(step.id, day, a))) return;
+    if (a === 'no' || a === 'partial') setPhase('reason');
+    else next();
+  }
+
+  async function reason(r: Reason) {
+    if (r === 'other') return setPhase('other');
+    if (await st.answer(step.id, day, cur?.answer ?? 'no', r)) next();
+  }
+
+  if (!step) return <Summary day={day} steps={steps} onClose={close} />;
+
+  return (
+    <Modal
+      title={ru.evening.title(day)}
+      onClose={close}
+      footer={
+        <>
+          {i > 0 && (
+            <Quiet className="-ml-2.5" onClick={() => (setPhase('answer'), setI(i - 1))}>
+              ← {ru.evening.back}
+            </Quiet>
+          )}
+          <span className="flex-1" />
+          <Quiet onClick={next}>{ru.evening.skip}</Quiet>
+        </>
+      }
+    >
+      <div className="mb-6 flex gap-1.5" aria-hidden>
+        {steps.map((s, k) => (
+          <i key={s.id} className={`h-[3px] flex-1 rounded-full ${answerOf(s.id) || k < i ? 'bg-accent' : 'bg-line'}`} />
+        ))}
+      </div>
+      <div className="text-sm text-faint">{step.sub}</div>
+      <p className="mt-1 mb-6 text-xl font-medium">{step.text}</p>
+
+      {phase === 'answer' && (
+        <div className="flex flex-wrap gap-2">
+          {ANSWERS.map(([a, label]) => (
+            <Chip key={a} on={cur?.answer === a} className="h-[42px] px-4 text-base" onClick={() => void pick(a)}>
+              {label}
+            </Chip>
+          ))}
+        </div>
+      )}
+
+      {phase === 'reason' && (
+        <>
+          <div className="mb-3 text-muted">{ru.evening.why}</div>
+          <div className="flex flex-wrap gap-2">
+            {REASONS.map((r) => (
+              <Chip key={r} on={cur?.reason === r} onClick={() => void reason(r)}>
+                {REASON_TEXT[r]}
+              </Chip>
+            ))}
+          </div>
+          <Act className="mt-4 text-sm" onClick={next}>
+            {ru.evening.noReason}
+          </Act>
+        </>
+      )}
+
+      {phase === 'other' && (
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void st.answer(step.id, day, cur?.answer ?? 'no', 'other', other).then((ok) => ok && next());
+          }}
+        >
+          <input autoFocus className={inputCls} value={other} placeholder={ru.evening.otherPlaceholder} onChange={(e) => setOther(e.target.value)} />
+          <Primary type="submit">{ru.evening.next}</Primary>
+        </form>
+      )}
+    </Modal>
+  );
+}
+
+function Summary({ day, steps, onClose }: { day: string; steps: Step[]; onClose: () => void }) {
+  const { checks, notes, go } = useApp();
+  const mine = steps.map((s) => ({ s, c: checks.find((c) => c.target_id === s.id && c.day === day) }));
+  const done = mine.filter((x) => x.c && (x.c.answer === 'yes' || x.c.answer === 'partial'));
+  const missed = mine.filter((x) => x.c && x.c.answer === 'no');
+  const cmp = weekdayComparison(checks, day);
+  const inbox = notes.filter((n) => n.kind === 'inbox').length;
+  return (
+    <Modal title={ru.evening.summary} onClose={onClose} footer={<><span className="flex-1" /><Primary onClick={onClose}>{ru.evening.done}</Primary></>}>
+      {!steps.length && <p className="text-muted">{ru.evening.nothing}</p>}
+      {done.length > 0 && (
+        <section className="mb-5">
+          <div className="mb-1 text-sm font-semibold text-muted">{ru.evening.kept}</div>
+          {done.map(({ s, c }) => (
+            <div key={s.id} className="flex items-baseline gap-3 border-t border-line py-2.5 first:border-t-0">
+              <i className="size-[5px] shrink-0 translate-y-[-2px] rounded-full bg-accent" />
+              <span className="flex-1">{s.text}</span>
+              {c!.answer === 'partial' && <span className="text-sm text-faint">{ru.evening.partial}</span>}
+            </div>
+          ))}
+        </section>
+      )}
+      {missed.length > 0 && (
+        <section className="mb-5">
+          <div className="mb-1 text-sm font-semibold text-muted">{ru.evening.missed}</div>
+          {missed.map(({ s, c }) => (
+            <div key={s.id} className="flex items-baseline gap-3 border-t border-line py-2.5 text-muted first:border-t-0">
+              <span className="flex-1">{s.text}</span>
+              {c!.reason && <span className="text-sm text-faint">{c!.reason === 'other' && c!.reason_text ? c!.reason_text : REASON_TEXT[c!.reason]}</span>}
+            </div>
+          ))}
+        </section>
+      )}
+      {cmp && <p className="mb-4">{cmp}</p>}
+      {inbox > 0 && (
+        <p className="text-muted">
+          {ru.evening.inbox(inbox)}{' '}
+          <Act
+            onClick={() => {
+              onClose();
+              go('inbox');
+            }}
+          >
+            {ru.evening.sort}
+          </Act>
+        </p>
+      )}
+    </Modal>
+  );
+}

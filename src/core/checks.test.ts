@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest';
+import { addDays, branchState, checkId, dueRules, morningHint, stageOf, weekdayComparison, type CheckLike, type Answer } from './checks.ts';
+import type { RuleLike } from './rules.ts';
+
+const TODAY = '2026-12-15'; // вторник
+let n = 0;
+function rule(p: Partial<RuleLike> = {}): RuleLike {
+  n++;
+  return {
+    id: `r${n}`, sphere_id: 's1', if_text: 'если', then_text: `правило ${n}`, why: '', version: 1, prev_id: null,
+    status: 'experiment', queue_pos: 0, exp_start: '2026-12-01', exp_days: 14, source_note_id: null, created_at: n, ...p,
+  };
+}
+const check = (r: { id: string }, day: string, answer: Answer, reason: CheckLike['reason'] = null): CheckLike =>
+  ({ id: checkId(r.id, day), target_id: r.id, day, answer, reason });
+
+describe('что спрашивать вечером', () => {
+  it('эксперименты, не начатые позже дня; привычки — раз в 30 дней', () => {
+    const exp = rule(), later = rule({ exp_start: '2026-12-20' }), idea = rule({ status: 'idea' });
+    const habit = rule({ status: 'habit' }), habitChecked = rule({ status: 'habit' });
+    const checks = [check(habit, '2026-11-10', 'yes'), check(habitChecked, '2026-12-01', 'yes')];
+    expect(dueRules([exp, later, idea, habit, habitChecked], checks, TODAY).map((r) => r.id)).toEqual([exp.id, habit.id]);
+  });
+});
+
+describe('стадии и ветки', () => {
+  it('стадия растёт по соблюдениям и не падает от пропусков', () => {
+    const r = rule();
+    const days = (k: number, a: Answer) => Array.from({ length: k }, (_, i) => check(r, addDays('2026-10-01', i), a));
+    expect(stageOf(r, days(2, 'yes'))).toBe(0);
+    expect(stageOf(r, days(3, 'yes'))).toBe(1);
+    expect(stageOf(r, [...days(10, 'yes'), ...Array.from({ length: 20 }, (_, i) => check(r, addDays('2026-11-01', i), 'no'))])).toBe(2);
+    expect(stageOf(r, days(40, 'partial'))).toBe(3);
+    expect(stageOf(rule({ status: 'habit' }), [])).toBe(4);
+  });
+
+  it('«в покое» — нет проверок 7+ дней; свежее правило — не покой', () => {
+    const old = rule({ exp_start: '2026-11-01' });
+    expect(branchState([old], [check(old, '2026-12-07', 'yes')], TODAY).dormant).toBe(true);
+    expect(branchState([old], [check(old, '2026-12-10', 'yes')], TODAY).dormant).toBe(false);
+    expect(branchState([rule({ exp_start: '2026-12-14' })], [], TODAY).dormant).toBe(false);
+  });
+
+  it('сегодня: соблюдено из положенных', () => {
+    const a = rule(), b = rule(), c = rule();
+    const s = branchState([a, b, c], [check(a, TODAY, 'yes'), check(b, TODAY, 'no', 'tired')], TODAY);
+    expect([s.keptToday, s.dueToday]).toEqual([1, 3]);
+  });
+});
+
+describe('итог дня: сравнение по дню недели (§7.2)', () => {
+  const r1 = rule(), r2 = rule(), r3 = rule();
+  const history = (perDay: number, days: number) =>
+    Array.from({ length: days }, (_, i) => addDays(TODAY, -(i + 1))).flatMap((d) => [r1, r2, r3].slice(0, perDay).map((r) => check(r, d, 'yes')));
+
+  it('меньше 7 дней данных — сравнения нет', () => {
+    expect(weekdayComparison([...history(2, 6), check(r1, TODAY, 'yes')], TODAY)).toBeNull();
+  });
+  it('больше обычного', () => {
+    expect(weekdayComparison([...history(1, 28), check(r1, TODAY, 'yes'), check(r2, TODAY, 'yes'), check(r3, TODAY, 'yes')], TODAY)).toBe('Больше, чем обычно по вторникам.');
+  });
+  it('меньше обычного — нейтрально и с причиной', () => {
+    expect(weekdayComparison([...history(3, 28), check(r1, TODAY, 'no', 'tired'), check(r2, TODAY, 'no', 'tired'), check(r3, TODAY, 'no', 'forgot')], TODAY)).toBe(
+      'Меньше обычного для вторника. Чаще всего мешало: устал.',
+    );
+  });
+});
+
+describe('подсказка утра (§7.3): все 4 ветки и порядок', () => {
+  const spheres = [{ id: 's1', name: 'Сон' }, { id: 's2', name: 'Работа' }];
+  const base = { today: TODAY, spheres, rules: [] as RuleLike[], checks: [] as CheckLike[], tasks: [], inboxCount: 0, skipped: {} };
+  const y = addDays(TODAY, -1);
+  // Сон: обычно соблюдается, вчера 1 из 3.
+  const s = [rule(), rule(), rule()];
+  const good = Array.from({ length: 10 }, (_, i) => addDays(y, -(i + 1))).flatMap((d) => s.map((r) => check(r, d, 'yes')));
+  const sphereCase = { rules: s, checks: [...good, check(s[0], y, 'yes'), check(s[1], y, 'no', 'tired'), check(s[2], y, 'no', 'forgot')] };
+  const task = { id: 't1', name: 'Отчёт', personal_due: addDays(TODAY, 1), startedSlices: 0 };
+  const ending = rule({ sphere_id: 's2', exp_start: addDays(TODAY, -12), exp_days: 14 });
+
+  it('1. сфера ниже обычного', () => {
+    const h = morningHint({ ...base, ...sphereCase });
+    expect(h).toMatchObject({ kind: 'sphere', sphereId: 's1' });
+    expect(h!.text).toBe('Вчера ветка «Сон» росла меньше обычного (1 из 3). Сделать её фокусом сегодня?');
+  });
+  it('1. вчера плохо, но это обычно для сферы — не подсказка', () => {
+    const bad = Array.from({ length: 10 }, (_, i) => addDays(y, -(i + 1))).flatMap((d) => s.map((r) => check(r, d, 'no')));
+    expect(morningHint({ ...base, rules: s, checks: [...bad, check(s[0], y, 'yes'), check(s[1], y, 'no'), check(s[2], y, 'no')] })).toBeNull();
+  });
+  it('2. дело с личным сроком завтра без начатых шагов', () => {
+    expect(morningHint({ ...base, tasks: [task] })).toMatchObject({ kind: 'task', taskId: 't1' });
+    expect(morningHint({ ...base, tasks: [{ ...task, startedSlices: 1 }] })).toBeNull();
+    expect(morningHint({ ...base, tasks: [{ ...task, personal_due: addDays(TODAY, 3) }] })).toBeNull();
+  });
+  it('3. эксперимент заканчивается через ≤ 2 дня', () => {
+    expect(morningHint({ ...base, rules: [ending] })).toMatchObject({ kind: 'rule', ruleId: ending.id });
+    expect(morningHint({ ...base, rules: [rule({ exp_start: TODAY })] })).toBeNull();
+  });
+  it('4. во Входящих больше 10', () => {
+    expect(morningHint({ ...base, inboxCount: 11 })).toMatchObject({ kind: 'inbox' });
+    expect(morningHint({ ...base, inboxCount: 10 })).toBeNull();
+  });
+  it('показывается только первая по приоритету', () => {
+    const all = { ...base, rules: [...s, ending], checks: sphereCase.checks, tasks: [task], inboxCount: 30 };
+    expect(morningHint(all)?.kind).toBe('sphere');
+    expect(morningHint({ ...all, skipped: { 'sphere:s1': y } })?.kind).toBe('task');
+  });
+  it('«Пропустить» прячет подсказку на 3 дня', () => {
+    expect(morningHint({ ...base, inboxCount: 20, skipped: { inbox: addDays(TODAY, -2) } })).toBeNull();
+    expect(morningHint({ ...base, inboxCount: 20, skipped: { inbox: addDays(TODAY, -3) } })).toMatchObject({ kind: 'inbox' });
+  });
+});

@@ -18,6 +18,8 @@ export interface Op {
 export const ENTITIES = {
   spheres: ['name', 'position', 'deleted'],
   notes: ['text', 'kind', 'created_at', 'deleted'],
+  checks: ['target_id', 'day', 'answer', 'reason', 'reason_text', 'deleted'],
+  intentions: ['day', 'text', 'position', 'deleted'],
   rules: [
     'sphere_id', 'if_text', 'then_text', 'why', 'version', 'prev_id', 'status',
     'queue_pos', 'exp_start', 'exp_days', 'source_note_id', 'created_at', 'deleted',

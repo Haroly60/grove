@@ -1,0 +1,150 @@
+// Утро и вечер в правой панели (SPEC §3.2, §3.4): подсказка дня, намерения, карточка вечерней проверки.
+import { useEffect, useState } from 'react';
+import { isTauri } from '../db/tauri.ts';
+import { X } from 'lucide-react';
+import { addDays, dueRules, morningHint } from '../core/checks.ts';
+import { ru } from '../i18n/ru.ts';
+import { useApp } from '../store.ts';
+import { Act, inputCls, Primary, Quiet, SectionHead } from './kit.tsx';
+
+function Line({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex gap-2.5 text-muted">
+      <i className="mt-[9px] size-1.5 shrink-0 rounded-full bg-accent" />
+      <div>{children}</div>
+    </div>
+  );
+}
+
+/** Сколько пунктов вечером и сколько уже отмечено. */
+export function eveningState(st: ReturnType<typeof useApp.getState>, day: string) {
+  const ids = [...dueRules(st.rules, st.checks, day).map((r) => r.id), ...st.intentions.filter((i) => i.day === day).map((i) => i.id)];
+  const answered = ids.filter((id) => st.checks.some((c) => c.target_id === id && c.day === day)).length;
+  return { total: ids.length, answered };
+}
+
+/** Вечерняя карточка видна за 3 часа до времени вечера, после полуночи (день ещё не кончился) или если уже начали отмечать. */
+export function eveningVisible(evening: string, now: Date, started: boolean): boolean {
+  const [h, m] = evening.split(':').map(Number);
+  const t = now.getHours() * 60 + now.getMinutes();
+  return started || t >= h * 60 + m - 180 || now.getHours() < 4;
+}
+
+export function Morning({ today }: { today: string }) {
+  const st = useApp();
+  const y = addDays(today, -1);
+  const yState = eveningState(st, y);
+  const inbox = st.notes.filter((n) => n.kind === 'inbox').length;
+
+  // §13: пропущенный вечер — утром предложение отметить вчера; позже день считается «без данных».
+  if (yState.total > 0 && yState.answered === 0 && !st.skips[`yesterday:${y}`]) {
+    return (
+      <Line>
+        {ru.evening.yesterday} <Act onClick={() => st.open({ kind: 'evening', day: y })}>{ru.evening.yesterdayAct}</Act>{' '}
+        <Quiet className="h-auto px-1 text-sm" onClick={() => void st.skipHint(`yesterday:${y}`)}>
+          {ru.morning.skip}
+        </Quiet>
+      </Line>
+    );
+  }
+  if (st.dayFocus?.day === today) {
+    const s = st.spheres.find((x) => x.id === st.dayFocus!.sphereId);
+    if (s) return <Line>{ru.morning.focused(s.name)}</Line>;
+  }
+  const hint = morningHint({ today, spheres: st.spheres, rules: st.rules, checks: st.checks, tasks: [], inboxCount: inbox, skipped: st.skips });
+  if (!hint) return null;
+  const act =
+    hint.kind === 'sphere' ? (
+      <Act onClick={() => void st.focusDay(hint.sphereId)}>{ru.morning.focus}</Act>
+    ) : hint.kind === 'rule' ? (
+      <Act onClick={() => st.open({ kind: 'rule', id: hint.ruleId })}>{ru.morning.open}</Act>
+    ) : hint.kind === 'inbox' ? (
+      <Act onClick={() => st.go('inbox')}>{ru.morning.sortInbox}</Act>
+    ) : null;
+  return (
+    <Line>
+      {hint.text} {act}{' '}
+      <Quiet className="h-auto px-1 text-sm" onClick={() => void st.skipHint(hint.key)}>
+        {ru.morning.skip}
+      </Quiet>
+    </Line>
+  );
+}
+
+export function Intentions({ today }: { today: string }) {
+  const { intentions, addIntention, removeIntention } = useApp();
+  const [text, setText] = useState('');
+  const mine = intentions.filter((i) => i.day === today);
+  return (
+    <section>
+      <SectionHead title={ru.morning.intentions} aside={mine.length ? undefined : ru.morning.intentionsHint} />
+      {mine.map((i) => (
+        <div key={i.id} className="group flex min-h-11 items-center gap-3 border-t border-line first:border-t-0">
+          <span className="flex-1">{i.text}</span>
+          <Quiet className="h-8 px-1.5 opacity-0 group-hover:opacity-100 focus:opacity-100" aria-label={ru.inbox.delete} onClick={() => void removeIntention(i.id)}>
+            <X size={16} strokeWidth={1.5} />
+          </Quiet>
+        </div>
+      ))}
+      {mine.length < 3 && (
+        <form
+          className="mt-1"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void addIntention(text, today).then(() => setText(''));
+          }}
+        >
+          <input className={`${inputCls} h-10`} value={text} placeholder={ru.morning.intentionPlaceholder} onChange={(e) => setText(e.target.value)} />
+        </form>
+      )}
+    </section>
+  );
+}
+
+export function EveningCard({ today }: { today: string }) {
+  const st = useApp();
+  const { total, answered } = eveningState(st, today);
+  if (!total) return null;
+  const left = total - answered;
+  return (
+    <div className="flex items-center gap-4 rounded-xl border border-line bg-surface p-4">
+      <div className="flex-1">
+        <div className="font-semibold">{ru.evening.card}</div>
+        <div className="text-sm text-muted">{left ? ru.evening.cardSub(left) : ru.evening.cardDone}</div>
+      </div>
+      {left ? (
+        <Primary onClick={() => st.open({ kind: 'evening', day: today })}>{ru.evening.start}</Primary>
+      ) : (
+        <Act onClick={() => st.open({ kind: 'evening', day: today })}>{ru.evening.summary}</Act>
+      )}
+    </div>
+  );
+}
+
+/** §10: автозапуск включается при первом запуске — только с согласия, один раз спрашиваем. */
+export function AutostartAsk() {
+  const st = useApp();
+  const [asked, setAsked] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!isTauri() || !st.grove) return;
+    void st.grove.getMeta('autostart_asked').then((v) => setAsked(!!v));
+  }, [st.grove]);
+  if (asked !== false) return null;
+  const answer = async (yes: boolean) => {
+    setAsked(true);
+    try {
+      if (yes) await (await import('@tauri-apps/plugin-autostart')).enable();
+      await st.grove!.setMeta('autostart_asked', '1');
+    } catch (e) {
+      st.say(ru.errors.save(String(e)));
+    }
+  };
+  return (
+    <Line>
+      {ru.reminders.ask} <Act onClick={() => void answer(true)}>{ru.reminders.on}</Act>{' '}
+      <Quiet className="h-auto px-1 text-sm" onClick={() => void answer(false)}>
+        {ru.reminders.off}
+      </Quiet>
+    </Line>
+  );
+}

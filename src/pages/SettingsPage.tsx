@@ -101,6 +101,60 @@ function Hotkey() {
   );
 }
 
+function Reminders() {
+  const { reminders, setReminders } = useApp();
+  const [auto, setAuto] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!isTauri()) return;
+    void import('@tauri-apps/plugin-autostart').then((a) => a.isEnabled()).then(setAuto, () => setAuto(null));
+  }, []);
+  const toggle = async (on: boolean) => {
+    const a = await import('@tauri-apps/plugin-autostart');
+    await (on ? a.enable() : a.disable());
+    setAuto(await a.isEnabled());
+  };
+  const time = (v: string, k: keyof typeof reminders) => (
+    <input
+      type="time"
+      className="h-10 rounded-lg border border-line bg-surface px-2.5 text-fg focus:border-accent focus:outline-none"
+      value={v}
+      onChange={(e) => e.target.value && void setReminders({ [k]: e.target.value })}
+    />
+  );
+  return (
+    <section>
+      <SectionHead title={ru.reminders.title} />
+      <div className="flex min-h-14 items-center justify-between gap-4 border-b border-line">
+        <span>{ru.reminders.morningAt}</span>
+        {time(reminders.morning, 'morning')}
+      </div>
+      <div className="flex min-h-14 items-center justify-between gap-4 border-b border-line">
+        <span>{ru.reminders.eveningAt}</span>
+        {time(reminders.evening, 'evening')}
+      </div>
+      <div className="flex min-h-14 items-center justify-between gap-4">
+        <span>{ru.reminders.quiet}</span>
+        <span className="flex items-center gap-2 text-muted">
+          {time(reminders.quietFrom, 'quietFrom')} {ru.reminders.quietTo} {time(reminders.quietTo, 'quietTo')}
+        </span>
+      </div>
+      <p className="text-sm text-muted">{ru.reminders.hint}</p>
+      {auto != null && (
+        <>
+          <div className="mt-4 flex min-h-14 items-center justify-between gap-4">
+            <span>{ru.reminders.autostart}</span>
+            <span className="flex gap-2">
+              <Chip on={auto} onClick={() => void toggle(true)}>{ru.reminders.on}</Chip>
+              <Chip on={!auto} onClick={() => void toggle(false)}>{ru.reminders.off}</Chip>
+            </span>
+          </div>
+          <p className="text-sm text-muted">{ru.reminders.autostartHint}</p>
+        </>
+      )}
+    </section>
+  );
+}
+
 export function SettingsPage() {
   const { spheres, maxExp, setMaxExp, addSphere, open } = useApp();
   const [name, setName] = useState('');
@@ -146,6 +200,7 @@ export function SettingsPage() {
         </section>
 
         <Hotkey />
+        <Reminders />
       </div>
     </main>
   );

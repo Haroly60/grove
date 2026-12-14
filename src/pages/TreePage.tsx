@@ -6,6 +6,7 @@ import { ru } from '../i18n/ru.ts';
 import { useApp } from '../store.ts';
 import { Act, Quiet } from '../ui/kit.tsx';
 import { Tree } from '../ui/Tree.tsx';
+import { useToday } from '../ui/useToday.ts';
 
 function dateLine(now: Date): string {
   const s = dayOf(now).toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -14,7 +15,9 @@ function dateLine(now: Date): string {
 
 export function TreePage() {
   const { spheres, rules, notes, focus, setFocus, open } = useApp();
-  const input = useMemo(() => gardenTree(spheres, rules, notes), [spheres, rules, notes]);
+  const checks = useApp((s) => s.checks);
+  const today = useToday();
+  const input = useMemo(() => gardenTree(spheres, rules, notes, checks, today), [spheres, rules, notes, checks, today]);
   const tree = useMemo(() => layoutTree(input), [input]);
   const sphere = focus ? spheres.find((s) => s.id === focus) : undefined;
 

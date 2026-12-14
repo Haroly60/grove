@@ -3,6 +3,7 @@ import { experiments, TEMPLATES } from '../core/rules.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp } from '../store.ts';
 import { inputCls, Modal, Primary, Quiet } from './kit.tsx';
+import { EveningDialog } from './EveningDialog.tsx';
 import { RuleDialog } from './RuleDialog.tsx';
 
 function Templates() {
@@ -91,5 +92,6 @@ export function Dialogs() {
   if (!d) return null;
   if (d.kind === 'rule') return <RuleDialog key={d.id ?? 'new'} id={d.id} sphereId={d.sphereId} noteId={d.noteId} />;
   if (d.kind === 'templates') return <Templates />;
+  if (d.kind === 'evening') return <EveningDialog key={d.day} day={d.day} />;
   return <NewSphere />;
 }

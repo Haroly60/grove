@@ -3,6 +3,7 @@ import { Apple, ChartColumn, Inbox, Lightbulb, Settings, TreeDeciduous, type Luc
 import { gardenTree } from '../core/garden.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp, type Page } from '../store.ts';
+import { useToday } from './useToday.ts';
 
 const ITEMS: [Page, LucideIcon, string][] = [
   ['tree', TreeDeciduous, ru.nav.tree],
@@ -39,7 +40,9 @@ function Item({ page, Icon, label, count = 0, n }: { page: Page; Icon: LucideIco
 
 export function Nav({ compact }: { compact: boolean }) {
   const { spheres, rules, notes, focus, page, setFocus } = useApp();
-  const branches = useMemo(() => gardenTree(spheres, rules, notes).branches, [spheres, rules, notes]);
+  const checks = useApp((s) => s.checks);
+  const today = useToday();
+  const branches = useMemo(() => gardenTree(spheres, rules, notes, checks, today).branches, [spheres, rules, notes, checks, today]);
   const inbox = notes.filter((x) => x.kind === 'inbox').length;
   const n = compact ? NARROW.panel : NARROW.plain;
   return (

@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { dayKey } from '../core/day.ts';
 import { experimentDay, experiments, queue } from '../core/rules.ts';
 import type { Rule } from '../db/grove.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp } from '../store.ts';
 import { Act, inputCls, Primary, RuleIcon, ruleText, SectionHead } from './kit.tsx';
+import { AutostartAsk, EveningCard, eveningState, eveningVisible, Intentions, Morning } from './Today.tsx';
+import { useToday } from './useToday.ts';
 
 export function hotkeyLabel(hk: string): string {
   return hk.replaceAll('+', ' ');
@@ -60,8 +61,12 @@ function Group({ title, aside, rules, sub }: { title: string; aside?: string; ru
 
 /** Правая панель главного экрана (DESIGN §6): быстрая запись и правила — всего дерева или выбранной ветки. */
 export function Panel() {
-  const { rules, spheres, focus, maxExp, open } = useApp();
-  const today = dayKey(new Date());
+  const st = useApp();
+  const { rules, spheres, focus, maxExp, open, reminders } = st;
+  const today = useToday();
+  const ev = eveningState(st, today);
+  // Одна основная кнопка на экран: вечером это «Начать», а «Новое правило» становится тихой.
+  const evening = ev.total > 0 && eveningVisible(reminders.evening, new Date(), ev.answered > 0);
   const sphereName = (id: string) => spheres.find((s) => s.id === id)?.name ?? '';
   const day = (r: Rule) => {
     const d = experimentDay(r, today);
@@ -93,6 +98,10 @@ export function Panel() {
   return (
     <aside className="flex min-h-0 flex-col gap-6 overflow-y-auto bg-panel px-6 pt-6 pb-5">
       <CaptureField />
+      <AutostartAsk />
+      <Morning today={today} />
+      {evening && <EveningCard today={today} />}
+      <Intentions today={today} />
       <section>
         <SectionHead title={ru.panel.experiments} aside={ru.panel.of(exps.length, maxExp)} />
         {exps.length ? (
@@ -106,7 +115,11 @@ export function Panel() {
       </section>
       <Group title={ru.panel.queue} rules={q} sub={(r, i) => join(sphereName(r.sphere_id), i === 0 ? ru.panel.next : '')} />
       <div className="sticky bottom-0 -mb-5 mt-auto bg-panel pt-2 pb-5">
-        <Primary onClick={() => open({ kind: 'rule' })}>{ru.panel.newRule}</Primary>
+        {evening ? (
+          <Act onClick={() => open({ kind: 'rule' })}>+ {ru.panel.newRule}</Act>
+        ) : (
+          <Primary onClick={() => open({ kind: 'rule' })}>{ru.panel.newRule}</Primary>
+        )}
       </div>
     </aside>
   );

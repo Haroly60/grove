@@ -4,7 +4,9 @@ import { uuidv7 } from './core/ids.ts';
 import type { Value } from './core/oplog.ts';
 import { DEFAULT_MAX_EXPERIMENTS, queueEnd, queueFront, TEMPLATES, type Status } from './core/rules.ts';
 import { connect } from './db/connect.ts';
-import type { Grove, Item, Note, Rule, Sphere } from './db/grove.ts';
+import type { Check, Grove, Intention, Item, Note, Rule, Sphere } from './db/grove.ts';
+import { checkId, type Answer, type Reason } from './core/checks.ts';
+import { DEFAULT_REMINDERS, type ReminderSettings } from './core/reminders.ts';
 import { isTauri } from './db/tauri.ts';
 import { ru } from './i18n/ru.ts';
 
@@ -13,6 +15,7 @@ export type Page = 'tree' | 'tasks' | 'problem' | 'inbox' | 'stats' | 'settings'
 export type Dialog =
   | { kind: 'rule'; id?: string; sphereId?: string; noteId?: string }
   | { kind: 'templates' }
+  | { kind: 'evening'; day: string }
   | { kind: 'sphere' };
 
 export interface Toast {
@@ -37,6 +40,11 @@ interface AppState {
   spheres: Sphere[];
   rules: Rule[];
   notes: Note[];
+  checks: Check[];
+  intentions: Intention[];
+  skips: Record<string, string>;
+  dayFocus: { day: string; sphereId: string } | null;
+  reminders: ReminderSettings;
   maxExp: number;
   hotkey: string;
   focus: string | null;
@@ -67,6 +75,12 @@ interface AppState {
   deleteRule(id: string): Promise<void>;
   addTemplates(indexes: number[]): Promise<boolean>;
 
+  answer(targetId: string, day: string, answer: Answer, reason?: Reason | null, reasonText?: string): Promise<boolean>;
+  addIntention(text: string, day: string): Promise<void>;
+  removeIntention(id: string): Promise<void>;
+  skipHint(key: string): Promise<void>;
+  focusDay(sphereId: string): Promise<void>;
+  setReminders(r: Partial<ReminderSettings>): Promise<void>;
   setMaxExp(n: number): Promise<void>;
   setHotkey(hk: string): Promise<string | null>;
 }
@@ -110,6 +124,11 @@ export const useApp = create<AppState>((set, get) => {
     spheres: [],
     rules: [],
     notes: [],
+    checks: [],
+    intentions: [],
+    skips: {},
+    dayFocus: null,
+    reminders: DEFAULT_REMINDERS,
     maxExp: DEFAULT_MAX_EXPERIMENTS,
     hotkey: 'Ctrl+Alt+Space',
     focus: null,
@@ -142,19 +161,29 @@ export const useApp = create<AppState>((set, get) => {
     async reload() {
       const g = get().grove;
       if (!g) return;
-      const [spheres, rules, notes, maxExp, hotkey] = await Promise.all([
+      const [spheres, rules, notes, checks, intentions, maxExp, hotkey, skips, reminders] = await Promise.all([
         g.spheres(),
         g.rules(),
         g.notes(),
+        g.checks(),
+        g.intentions(),
         g.getMeta('max_experiments'),
         g.getMeta('hotkey'),
+        g.getMeta('hint_skips'),
+        g.getMeta('reminders'),
       ]);
+      const df = await g.getMeta('day_focus');
       const live = new Set(spheres.map((s) => s.id));
       set({
         spheres,
         // Правила удалённого направления скрыты, но не стёрты: «Отменить» вернёт их вместе с веткой.
         rules: rules.filter((r) => live.has(r.sphere_id)),
         notes,
+        checks,
+        intentions,
+        skips: skips ? JSON.parse(skips) : {},
+        dayFocus: df ? JSON.parse(df) : null,
+        reminders: { ...DEFAULT_REMINDERS, ...(reminders ? JSON.parse(reminders) : {}) },
         maxExp: maxExp ? Number(maxExp) : DEFAULT_MAX_EXPERIMENTS,
         hotkey: hotkey ?? 'Ctrl+Alt+Space',
         focus: get().focus && live.has(get().focus!) ? get().focus : null,
@@ -330,6 +359,46 @@ export const useApp = create<AppState>((set, get) => {
         });
       }
       return run((g) => g.apply(items));
+    },
+
+    answer(targetId, day, answer, reason = null, reasonText = '') {
+      return run((g) =>
+        g.upsert('checks', checkId(targetId, day), {
+          target_id: targetId,
+          day,
+          answer,
+          reason: answer === 'no' || answer === 'partial' ? reason : null,
+          reason_text: reason === 'other' ? reasonText.trim() : '',
+        }),
+      );
+    },
+
+    async addIntention(text, day) {
+      const t = text.trim();
+      if (!t) return;
+      const pos = get().intentions.filter((i) => i.day === day).length;
+      await run(async (g) => {
+        await g.create('intentions', { day, text: t, position: pos });
+      });
+    },
+
+    async removeIntention(id) {
+      await run((g) => g.remove('intentions', id));
+    },
+
+    async skipHint(key) {
+      const skips = { ...get().skips, [key]: today() };
+      await run((g) => g.setMeta('hint_skips', JSON.stringify(skips)));
+    },
+
+    async focusDay(sphereId) {
+      await run((g) => g.setMeta('day_focus', JSON.stringify({ day: today(), sphereId })));
+      get().setFocus(sphereId);
+    },
+
+    async setReminders(r) {
+      const next = { ...get().reminders, ...r };
+      await run((g) => g.setMeta('reminders', JSON.stringify(next)));
     },
 
     async setMaxExp(n) {

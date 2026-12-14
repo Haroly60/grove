@@ -40,6 +40,24 @@ export interface Rule {
   deleted: number;
 }
 
+export interface Check {
+  id: string;
+  target_id: string;
+  day: string;
+  answer: 'yes' | 'partial' | 'no' | 'na';
+  reason: 'tired' | 'forgot' | 'no_time' | 'didnt_want' | 'circumstances' | 'other' | null;
+  reason_text: string;
+  deleted: number;
+}
+
+export interface Intention {
+  id: string;
+  day: string;
+  text: string;
+  position: number;
+  deleted: number;
+}
+
 export type Item = { op: 'create' | 'change'; entity: Entity; id: string; fields: Record<string, Value> };
 
 export interface Grove {
@@ -52,6 +70,10 @@ export interface Grove {
   spheres(): Promise<Sphere[]>;
   notes(): Promise<Note[]>;
   rules(): Promise<Rule[]>;
+  checks(): Promise<Check[]>;
+  intentions(): Promise<Intention[]>;
+  /** Создать или обновить запись с известным id (отметка за день). */
+  upsert(entity: Entity, id: string, fields: Record<string, Value>): Promise<void>;
   getMeta(key: string): Promise<string | null>;
   setMeta(key: string, value: string): Promise<void>;
 }
@@ -151,6 +173,17 @@ export async function openGrove(db: Db, clock: () => number = Date.now): Promise
     },
     rules() {
       return db.select<Rule>(`SELECT * FROM rules WHERE deleted = 0 ORDER BY created_at`);
+    },
+    checks() {
+      return db.select<Check>(`SELECT * FROM checks WHERE deleted = 0 ORDER BY day`);
+    },
+    intentions() {
+      return db.select<Intention>(`SELECT * FROM intentions WHERE deleted = 0 ORDER BY day, position`);
+    },
+    async upsert(entity, id, fields) {
+      checkFields(entity, fields);
+      const [have] = await db.select(`SELECT 1 FROM ${entity} WHERE id = ?`, [id]);
+      await g.apply([{ op: have ? 'change' : 'create', entity, id, fields: have ? fields : { ...fields, deleted: 0 } }]);
     },
     async getMeta(key) {
       const [r] = await db.select<{ value: string }>(`SELECT value FROM meta WHERE key = ?`, [key]);

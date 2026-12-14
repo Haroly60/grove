@@ -60,6 +60,31 @@ export const MIGRATIONS: { version: number; sql: string[] }[] = [
       `CREATE INDEX rules_sphere ON rules(sphere_id)`,
     ],
   },
+  {
+    version: 3,
+    sql: [
+      // id = c:<target_id>:<day> — одна отметка цели за день на всех устройствах.
+      `CREATE TABLE checks (
+        id TEXT PRIMARY KEY,
+        target_id TEXT NOT NULL,
+        day TEXT NOT NULL,
+        answer TEXT NOT NULL,
+        reason TEXT,
+        reason_text TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL,
+        deleted INTEGER NOT NULL DEFAULT 0
+      )`,
+      `CREATE INDEX checks_day ON checks(day)`,
+      `CREATE TABLE intentions (
+        id TEXT PRIMARY KEY,
+        day TEXT NOT NULL,
+        text TEXT NOT NULL,
+        position INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL,
+        deleted INTEGER NOT NULL DEFAULT 0
+      )`,
+    ],
+  },
 ];
 
 export async function migrate(db: Db): Promise<number> {

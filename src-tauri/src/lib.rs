@@ -2,10 +2,14 @@ mod db;
 
 use serde::Serialize;
 use std::sync::Mutex;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
 pub const DEFAULT_HOTKEY: &str = "Ctrl+Alt+Space";
+
+struct HasTray(bool);
 
 /// Окно быстрой записи создаётся скрытым при старте: показать готовое окно быстрее, чем создать.
 fn show_capture(app: &AppHandle) {
@@ -70,6 +74,34 @@ fn wants_capture(args: &[String]) -> bool {
     args.iter().any(|a| a == "--capture")
 }
 
+/// Трей (SPEC §10): «Новая запись», «Вечерняя проверка», «Открыть», «Выйти».
+/// «Проблема» появится с экраном проблем (M4) — пункт, который никуда не ведёт, хуже его отсутствия.
+fn tray(app: &tauri::App) -> tauri::Result<()> {
+    let capture = MenuItem::with_id(app, "capture", "Новая запись", true, None::<&str>)?;
+    let evening = MenuItem::with_id(app, "evening", "Вечерняя проверка", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", "Открыть Grove", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Выйти", true, None::<&str>)?;
+    let sep = PredefinedMenuItem::separator(app)?;
+    let menu = Menu::with_items(app, &[&capture, &evening, &open, &sep, &quit])?;
+    TrayIconBuilder::with_id("main")
+        .icon(app.default_window_icon().cloned().ok_or(tauri::Error::InvalidIcon(std::io::Error::other("нет иконки")))?)
+        .tooltip("Grove")
+        .menu(&menu)
+        .show_menu_on_left_click(true)
+        .on_menu_event(|app, ev| match ev.id.as_ref() {
+            "capture" => show_capture(app),
+            "evening" => {
+                show_main(app);
+                let _ = app.emit_to("main", "open-evening", ());
+            }
+            "open" => show_main(app),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .build(app)?;
+    Ok(())
+}
+
 pub fn run() {
     tauri::Builder::default()
         // Второй запуск передаёт аргументы первому: `grove --capture` открывает окно записи
@@ -82,6 +114,8 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
@@ -105,6 +139,17 @@ pub fn run() {
                 .center()
                 .build()?;
 
+            // Без трея (нет хоста в панели) закрытое окно не вернуть, кроме повторного запуска — это допустимо:
+            // второй запуск покажет окно через single-instance.
+            let has_tray = tray(app).map_err(|e| eprintln!("трей: {e}")).is_ok();
+            app.manage(HasTray(has_tray));
+            // Автозапуск стартует свёрнутым в трей (§10).
+            if has_tray && std::env::args().any(|a| a == "--hidden") {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.hide();
+                }
+            }
+
             if let Err(e) = register_hotkey(app.handle(), &hotkey) {
                 eprintln!("горячая клавиша: {e}");
             }
@@ -114,10 +159,15 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|w, ev| {
-            // Пока нет трея (M2): закрыли главное окно — выходим, а не висим со скрытым окном записи.
+            // Закрыли главное окно: есть трей — прячемся туда (напоминания продолжают работать), нет — выходим.
             if w.label() == "main" {
-                if let WindowEvent::CloseRequested { .. } = ev {
-                    w.app_handle().exit(0);
+                if let WindowEvent::CloseRequested { api, .. } = ev {
+                    if w.app_handle().state::<HasTray>().0 {
+                        api.prevent_close();
+                        let _ = w.hide();
+                    } else {
+                        w.app_handle().exit(0);
+                    }
                 }
             }
         })
