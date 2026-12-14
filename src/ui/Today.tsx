@@ -19,7 +19,11 @@ function Line({ children }: { children: React.ReactNode }) {
 
 /** Сколько пунктов вечером и сколько уже отмечено. */
 export function eveningState(st: ReturnType<typeof useApp.getState>, day: string) {
-  const ids = [...dueRules(st.rules, st.checks, day).map((r) => r.id), ...st.intentions.filter((i) => i.day === day).map((i) => i.id)];
+  const ids = [
+    ...dueRules(st.rules, st.checks, day).map((r) => r.id),
+    ...st.intentions.filter((i) => i.day === day).map((i) => i.id),
+    ...st.applications.filter((a) => a.day === day).map((a) => a.id),
+  ];
   const answered = ids.filter((id) => st.checks.some((c) => c.target_id === id && c.day === day)).length;
   return { total: ids.length, answered };
 }
@@ -48,6 +52,14 @@ export function Morning({ today }: { today: string }) {
       </Line>
     );
   }
+  // Отложенное «на завтра утро» напоминается в тот день; не открыл — дальше не преследует.
+  const later = st.problemLater && st.problemLater.day === today ? st.problems.find((p) => p.id === st.problemLater!.problemId) : undefined;
+  if (later)
+    return (
+      <Line>
+        {ru.problems.later(later.name)} <Act onClick={() => st.go('problem')}>{ru.problems.open}</Act>
+      </Line>
+    );
   if (st.dayFocus?.day === today) {
     const s = st.spheres.find((x) => x.id === st.dayFocus!.sphereId);
     if (s) return <Line>{ru.morning.focused(s.name)}</Line>;
@@ -194,5 +206,19 @@ export function TodayTasks({ today }: { today: string }) {
         );
       })}
     </section>
+  );
+}
+
+/** Выбранные сегодня варианты против проблем — «в плане дня» (§5.3), вечером спросим «помогло?». */
+export function ChosenToday({ today }: { today: string }) {
+  const { applications, options, checks, go } = useApp();
+  // Уже ответили «помогло?» — обещание «вечером спрошу» выполнено, строка больше не нужна.
+  const titles = applications
+    .filter((a) => a.day === today && !checks.some((c) => c.target_id === a.id && c.day === today)).map((a) => options.find((o) => o.id === a.option_id)?.title ?? '').filter(Boolean);
+  if (!titles.length) return null;
+  return (
+    <Line>
+      {ru.problems.today(titles)} <Act onClick={() => go('problem')}>{ru.problems.open}</Act>
+    </Line>
   );
 }

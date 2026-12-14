@@ -4,7 +4,7 @@ import { uuidv7 } from './core/ids.ts';
 import type { Value } from './core/oplog.ts';
 import { DEFAULT_MAX_EXPERIMENTS, queueEnd, queueFront, TEMPLATES, type Status } from './core/rules.ts';
 import { connect } from './db/connect.ts';
-import type { Check, Grove, Intention, Item, Note, Rule, Slice, Sphere, Task } from './db/grove.ts';
+import type { Application, Check, Grove, Intention, Item, Note, OptionRow, Problem, Rule, Slice, Sphere, Task } from './db/grove.ts';
 import { DEFAULT_CAPACITY, type Capacity } from './core/plan.ts';
 import { checkId, type Answer, type Reason } from './core/checks.ts';
 import { DEFAULT_REMINDERS, type ReminderSettings } from './core/reminders.ts';
@@ -46,6 +46,12 @@ interface AppState {
   intentions: Intention[];
   tasks: Task[];
   slices: Slice[];
+  problems: Problem[];
+  options: OptionRow[];
+  applications: Application[];
+  bedtime: string;
+  /** проблема, отложенная «на завтра утро» */
+  problemLater: { problemId: string; day: string } | null;
   capacity: Capacity;
   skips: Record<string, string>;
   dayFocus: { day: string; sphereId: string } | null;
@@ -91,6 +97,10 @@ interface AppState {
   shiftTask(id: string, personalDue: string): Promise<void>;
   deleteTask(id: string): Promise<void>;
   setCapacity(c: Capacity): Promise<void>;
+  chooseOption(problemId: string, optionId: string): Promise<boolean>;
+  cancelApplication(id: string): Promise<void>;
+  deferProblem(problemId: string | null): Promise<void>;
+  setBedtime(t: string): Promise<void>;
   setMaxExp(n: number): Promise<void>;
   setHotkey(hk: string): Promise<string | null>;
 }
@@ -148,6 +158,11 @@ export const useApp = create<AppState>((set, get) => {
     intentions: [],
     tasks: [],
     slices: [],
+    problems: [],
+    options: [],
+    applications: [],
+    bedtime: '23:30',
+    problemLater: null,
     capacity: DEFAULT_CAPACITY,
     skips: {},
     dayFocus: null,
@@ -196,6 +211,7 @@ export const useApp = create<AppState>((set, get) => {
         g.getMeta('reminders'),
       ]);
       const [df, tasks, slices, capacity] = await Promise.all([g.getMeta('day_focus'), g.tasks(), g.slices(), g.getMeta('capacity')]);
+      const [problems, options, applications, bedtime, later] = await Promise.all([g.problems(), g.options(), g.applications(), g.getMeta('bedtime'), g.getMeta('problem_later')]);
       const live = new Set(spheres.map((s) => s.id));
       const liveTasks = tasks.filter((t) => live.has(t.sphere_id));
       const taskIds = new Set(liveTasks.map((t) => t.id));
@@ -203,6 +219,11 @@ export const useApp = create<AppState>((set, get) => {
         tasks: liveTasks,
         slices: slices.filter((s) => taskIds.has(s.task_id)),
         capacity: capacity ? JSON.parse(capacity) : DEFAULT_CAPACITY,
+        problems,
+        options,
+        applications,
+        bedtime: bedtime ?? '23:30',
+        problemLater: later ? JSON.parse(later) : null,
         spheres,
         // Правила удалённого направления скрыты, но не стёрты: «Отменить» вернёт их вместе с веткой.
         rules: rules.filter((r) => live.has(r.sphere_id)),
@@ -462,6 +483,26 @@ export const useApp = create<AppState>((set, get) => {
     async deleteTask(id) {
       const ok = await run((g) => g.remove('tasks', id));
       if (ok) get().say(ru.tasks.deleted, () => get().grove!.change('tasks', id, { deleted: 0 }).then(get().reload));
+    },
+
+    chooseOption(problemId, optionId) {
+      return run(async (g) => {
+        await g.create('applications', { option_id: optionId, problem_id: problemId, day: today() });
+      });
+    },
+
+    async cancelApplication(id) {
+      await run((g) => g.remove('applications', id));
+    },
+
+    async deferProblem(problemId) {
+      const [y, m, d] = today().split('-').map(Number);
+      const tomorrow = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+      await run((g) => g.setMeta('problem_later', problemId ? JSON.stringify({ problemId, day: tomorrow }) : ''));
+    },
+
+    async setBedtime(t) {
+      await run((g) => g.setMeta('bedtime', t));
     },
 
     async setCapacity(c) {

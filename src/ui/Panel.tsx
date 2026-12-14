@@ -4,7 +4,7 @@ import type { Rule } from '../db/grove.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp } from '../store.ts';
 import { Act, inputCls, Primary, RuleIcon, ruleText, SectionHead } from './kit.tsx';
-import { AutostartAsk, EveningCard, eveningState, eveningVisible, Intentions, Morning, TodayTasks } from './Today.tsx';
+import { AutostartAsk, ChosenToday, EveningCard, eveningState, eveningVisible, Intentions, Morning, TodayTasks } from './Today.tsx';
 import { TaskRow } from '../pages/TasksPage.tsx';
 import { isDone } from '../core/plan.ts';
 import { useToday } from './useToday.ts';
@@ -100,6 +100,7 @@ export function Panel() {
         <div className="sticky bottom-0 -mb-5 mt-auto flex items-center gap-4 bg-panel pt-2 pb-5">
           <Primary onClick={() => open({ kind: 'rule', sphereId: focus })}>{ru.panel.addRule}</Primary>
           <Act onClick={() => open({ kind: 'task', sphereId: focus })}>{ru.tasks.add}</Act>
+          <Act onClick={() => st.go('problem')}>{ru.problems.title}</Act>
         </div>
       </aside>
     );
@@ -114,6 +115,7 @@ export function Panel() {
       <Morning today={today} />
       {evening && <EveningCard today={today} />}
       <TodayTasks today={today} />
+      <ChosenToday today={today} />
       <Intentions today={today} />
       <section>
         <SectionHead title={ru.panel.experiments} aside={ru.panel.of(exps.length, maxExp)} />

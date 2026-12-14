@@ -46,7 +46,12 @@ export function useReminders(): void {
     const t = setInterval(() => void tick(), 30_000);
     let off: (() => void) | undefined;
     void import('@tauri-apps/api/event').then(async ({ listen }) => {
-      off = await listen('open-evening', () => useApp.getState().open({ kind: 'evening', day: dayKey(new Date()) }));
+      const a = await listen('open-evening', () => useApp.getState().open({ kind: 'evening', day: dayKey(new Date()) }));
+      const b = await listen('open-problem', () => {
+        useApp.getState().open(null);
+        useApp.getState().go('problem');
+      });
+      off = () => (a(), b());
     });
     return () => {
       clearInterval(t);

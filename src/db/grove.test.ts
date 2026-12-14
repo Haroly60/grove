@@ -1,3 +1,4 @@
+import { LIBRARY } from '../core/library.ts';
 import { describe, expect, it } from 'vitest';
 import { compareHlc } from '../core/hlc.ts';
 import { DEFAULT_SPHERES, openGrove } from './grove.ts';
@@ -13,17 +14,20 @@ const ops = (db: ReturnType<typeof nodeDb>) =>
 describe('хранилище и op-log', () => {
   it('миграции повторно не применяются', async () => {
     const db = nodeDb();
-    expect(await migrate(db)).toBe(4);
-    expect(await migrate(db)).toBe(4);
+    expect(await migrate(db)).toBe(5);
+    expect(await migrate(db)).toBe(5);
   });
 
   it('первый запуск создаёт направления по умолчанию и пишет их в op-log', async () => {
     const db = nodeDb();
     const g = await openGrove(db, () => T);
     expect((await g.spheres()).map((s) => s.name)).toEqual(DEFAULT_SPHERES.map((s) => s.name));
-    expect(await ops(db)).toHaveLength(DEFAULT_SPHERES.length * 2); // name + position
+    expect((await ops(db)).filter((o) => o.entity === 'spheres')).toHaveLength(DEFAULT_SPHERES.length * 2); // name + position
+    const all = (await ops(db)).length;
     await openGrove(db, () => T); // второй запуск ничего не добавляет
-    expect(await ops(db)).toHaveLength(DEFAULT_SPHERES.length * 2);
+    expect(await ops(db)).toHaveLength(all);
+    // библиотека проблем засеяна один раз
+    expect((await (await openGrove(db, () => T)).problems()).length).toBe(LIBRARY.length);
   });
 
   it('удалённые направления по умолчанию не возвращаются', async () => {
@@ -127,6 +131,8 @@ describe('одновременное открытие (два окна, StrictMo
     const [a, b] = await Promise.all([openGrove(db, () => T), openGrove(db, () => T)]);
     expect((await a.spheres()).length).toBe(DEFAULT_SPHERES.length);
     expect((await b.spheres()).length).toBe(DEFAULT_SPHERES.length);
-    expect(await db.select(`SELECT * FROM oplog`)).toHaveLength(DEFAULT_SPHERES.length * 2);
+    expect(await db.select(`SELECT * FROM oplog WHERE entity = 'spheres'`)).toHaveLength(DEFAULT_SPHERES.length * 2);
+    expect((await a.problems()).length).toBe(LIBRARY.length);
+    expect((await a.options()).length).toBe(LIBRARY.reduce((n, p) => n + p.options.length, 0));
   });
 });

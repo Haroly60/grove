@@ -1,6 +1,7 @@
 // Хранилище: каждое изменение записи и его операции op-log пишутся одной транзакцией.
 import { formatHlc, parseHlc, tick, zeroHlc, type Hlc } from '../core/hlc.ts';
 import { deviceId, uuidv7 } from '../core/ids.ts';
+import { LIBRARY, libOptionId, libProblemId } from '../core/library.ts';
 import { checkFields, opsForChange, type Entity, type Value } from '../core/oplog.ts';
 import { migrate } from './migrations.ts';
 import type { Db, Stmt } from './types.ts';
@@ -80,6 +81,36 @@ export interface Slice {
   deleted: number;
 }
 
+export interface Problem {
+  id: string;
+  name: string;
+  sphere_id: string | null;
+  position: number;
+  deleted: number;
+}
+
+export interface OptionRow {
+  id: string;
+  problem_id: string;
+  title: string;
+  duration_min: number;
+  energy: 'low' | 'mid' | 'high';
+  window_to: string | null;
+  effects: string;
+  cost: number;
+  base: number;
+  position: number;
+  deleted: number;
+}
+
+export interface Application {
+  id: string;
+  option_id: string;
+  problem_id: string;
+  day: string;
+  deleted: number;
+}
+
 export type Item = { op: 'create' | 'change'; entity: Entity; id: string; fields: Record<string, Value> };
 
 export interface Grove {
@@ -94,6 +125,9 @@ export interface Grove {
   rules(): Promise<Rule[]>;
   checks(): Promise<Check[]>;
   tasks(): Promise<Task[]>;
+  problems(): Promise<Problem[]>;
+  options(): Promise<OptionRow[]>;
+  applications(): Promise<Application[]>;
   slices(): Promise<Slice[]>;
   intentions(): Promise<Intention[]>;
   /** Создать или обновить запись с известным id (отметка за день). */
@@ -204,6 +238,15 @@ export async function openGrove(db: Db, clock: () => number = Date.now): Promise
     slices() {
       return db.select<Slice>(`SELECT * FROM slices WHERE deleted = 0 ORDER BY task_id, position`);
     },
+    problems() {
+      return db.select<Problem>(`SELECT * FROM problems WHERE deleted = 0 ORDER BY position, id`);
+    },
+    options() {
+      return db.select<OptionRow>(`SELECT * FROM options WHERE deleted = 0 ORDER BY problem_id, position`);
+    },
+    applications() {
+      return db.select<Application>(`SELECT * FROM applications WHERE deleted = 0 ORDER BY day`);
+    },
     checks() {
       return db.select<Check>(`SELECT * FROM checks WHERE deleted = 0 ORDER BY day`);
     },
@@ -237,6 +280,31 @@ export async function openGrove(db: Db, clock: () => number = Date.now): Promise
       }
     }
     await db.batch([{ sql: `INSERT OR IGNORE INTO meta(key, value) VALUES ('seeded', '1')` }]);
+  }
+
+  // Библиотека проблем (§5.4) — отдельным флагом: у баз, созданных до M4, её ещё нет.
+  if (!(await db.select(`SELECT 1 FROM meta WHERE key = 'library'`)).length) {
+    if (!(await db.select(`SELECT 1 FROM problems LIMIT 1`)).length) {
+      const items: Item[] = [];
+      LIBRARY.forEach((p, i) => {
+        const sphere = DEFAULT_SPHERES.find((s) => s.name === p.sphere)?.id ?? null;
+        items.push({ op: 'create', entity: 'problems', id: libProblemId(i), fields: { name: p.name, sphere_id: sphere, position: i } });
+        p.options.forEach((o, j) =>
+          items.push({
+            op: 'create',
+            entity: 'options',
+            id: libOptionId(i, j),
+            fields: { problem_id: libProblemId(i), title: o.title, duration_min: o.duration_min, energy: o.energy, window_to: o.window_to, effects: o.effects.join(','), cost: o.cost, base: o.base, position: j },
+          }),
+        );
+      });
+      try {
+        await g.apply(items);
+      } catch (e) {
+        if (!(await db.select(`SELECT 1 FROM problems LIMIT 1`)).length) throw e;
+      }
+    }
+    await db.batch([{ sql: `INSERT OR IGNORE INTO meta(key, value) VALUES ('library', '1')` }]);
   }
   return g;
 }

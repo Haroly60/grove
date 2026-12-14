@@ -74,15 +74,15 @@ fn wants_capture(args: &[String]) -> bool {
     args.iter().any(|a| a == "--capture")
 }
 
-/// Трей (SPEC §10): «Новая запись», «Вечерняя проверка», «Открыть», «Выйти».
-/// «Проблема» появится с экраном проблем (M4) — пункт, который никуда не ведёт, хуже его отсутствия.
+/// Трей (SPEC §10): «Новая запись», «Что-то мешает» (Проблема), «Вечерняя проверка», «Открыть», «Выйти».
 fn tray(app: &tauri::App) -> tauri::Result<()> {
     let capture = MenuItem::with_id(app, "capture", "Новая запись", true, None::<&str>)?;
+    let problem = MenuItem::with_id(app, "problem", "Что-то мешает", true, None::<&str>)?;
     let evening = MenuItem::with_id(app, "evening", "Вечерняя проверка", true, None::<&str>)?;
     let open = MenuItem::with_id(app, "open", "Открыть Grove", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Выйти", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&capture, &evening, &open, &sep, &quit])?;
+    let menu = Menu::with_items(app, &[&capture, &problem, &evening, &open, &sep, &quit])?;
     TrayIconBuilder::with_id("main")
         .icon(app.default_window_icon().cloned().ok_or(tauri::Error::InvalidIcon(std::io::Error::other("нет иконки")))?)
         .tooltip("Grove")
@@ -93,6 +93,10 @@ fn tray(app: &tauri::App) -> tauri::Result<()> {
             "evening" => {
                 show_main(app);
                 let _ = app.emit_to("main", "open-evening", ());
+            }
+            "problem" => {
+                show_main(app);
+                let _ = app.emit_to("main", "open-problem", ());
             }
             "open" => show_main(app),
             "quit" => app.exit(0),

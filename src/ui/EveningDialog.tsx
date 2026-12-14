@@ -8,6 +8,8 @@ interface Step {
   id: string;
   text: string;
   sub: string;
+  /** вариант против проблемы: «помогло?», без «что помешало» */
+  option?: boolean;
 }
 
 const ANSWERS: [Answer, string][] = [
@@ -30,6 +32,14 @@ export function EveningDialog({ day }: { day: string }) {
         sub: r.status === 'habit' ? `${sphere(r.sphere_id)} · ${ru.evening.habitCheck}` : sphere(r.sphere_id),
       })),
       ...st.intentions.filter((i) => i.day === day).map((i) => ({ id: i.id, text: i.text, sub: ru.evening.intention })),
+      ...st.applications
+        .filter((a) => a.day === day)
+        .map((a) => ({
+          id: a.id,
+          text: st.options.find((o) => o.id === a.option_id)?.title ?? '',
+          sub: `${st.problems.find((p) => p.id === a.problem_id)?.name ?? ''} · ${ru.problems.helped}`,
+          option: true,
+        })),
     ];
     // Шаги фиксируются при открытии: ответы не должны перестраивать список на ходу.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -50,7 +60,7 @@ export function EveningDialog({ day }: { day: string }) {
 
   async function pick(a: Answer) {
     if (!(await st.answer(step.id, day, a))) return;
-    if (a === 'no' || a === 'partial') setPhase('reason');
+    if (!step.option && (a === 'no' || a === 'partial')) setPhase('reason');
     else next();
   }
 
@@ -89,7 +99,7 @@ export function EveningDialog({ day }: { day: string }) {
         <div className="flex flex-wrap gap-2">
           {ANSWERS.map(([a, label]) => (
             <Chip key={a} on={cur?.answer === a} className="h-[42px] px-4 text-base" onClick={() => void pick(a)}>
-              {label}
+              {step.option && a === 'na' ? ru.problems.notDone : label}
             </Chip>
           ))}
         </div>
@@ -138,8 +148,9 @@ function Summary({ day, steps, onClose }: { day: string; steps: Step[]; onClose:
       return { id: s.id, text: one || !t ? (t?.title ?? s.title) : `${t.title}: ${s.title}` };
     });
   const mine = steps.map((s) => ({ s, c: checks.find((c) => c.target_id === s.id && c.day === day) }));
-  const done = mine.filter((x) => x.c && (x.c.answer === 'yes' || x.c.answer === 'partial'));
-  const missed = mine.filter((x) => x.c && x.c.answer === 'no');
+  // Применённый вариант — «сделано», даже если не помог (это данные для «помогло?», а не срыв).
+  const done = mine.filter((x) => x.c && (x.c.answer === 'yes' || x.c.answer === 'partial' || (x.s.option && x.c.answer === 'no')));
+  const missed = mine.filter((x) => x.c && x.c.answer === 'no' && !x.s.option);
   const cmp = weekdayComparison(checks, day);
   const inbox = notes.filter((n) => n.kind === 'inbox').length;
   return (
@@ -152,7 +163,11 @@ function Summary({ day, steps, onClose }: { day: string; steps: Step[]; onClose:
             <div key={s.id} className="flex items-baseline gap-3 border-t border-line py-2.5 first:border-t-0">
               <i className="size-[5px] shrink-0 translate-y-[-2px] rounded-full bg-accent" />
               <span className="flex-1">{s.text}</span>
-              {c!.answer === 'partial' && <span className="text-sm text-faint">{ru.evening.partial}</span>}
+              {s.option ? (
+                <span className="text-sm text-faint">{ru.evening.helped[c!.answer as 'yes' | 'partial' | 'no']}</span>
+              ) : (
+                c!.answer === 'partial' && <span className="text-sm text-faint">{ru.evening.partial}</span>
+              )}
             </div>
           ))}
           {doneSlices.map((s) => (

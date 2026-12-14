@@ -137,7 +137,7 @@ function CapacitySection() {
 }
 
 function Reminders() {
-  const { reminders, setReminders } = useApp();
+  const { reminders, setReminders, bedtime, setBedtime } = useApp();
   const [auto, setAuto] = useState<boolean | null>(null);
   useEffect(() => {
     if (!isTauri()) return;
@@ -166,6 +166,15 @@ function Reminders() {
       <div className="flex min-h-14 items-center justify-between gap-4 border-b border-line">
         <span>{ru.reminders.eveningAt}</span>
         {time(reminders.evening, 'evening')}
+      </div>
+      <div className="flex min-h-14 items-center justify-between gap-4 border-b border-line">
+        <span>{ru.problems.bedtime}</span>
+        <input
+          type="time"
+          className="h-10 rounded-lg border border-line bg-surface px-2.5 text-fg focus:border-accent focus:outline-none"
+          value={bedtime}
+          onChange={(e) => e.target.value && void setBedtime(e.target.value)}
+        />
       </div>
       <div className="flex min-h-14 items-center justify-between gap-4">
         <span>{ru.reminders.quiet}</span>

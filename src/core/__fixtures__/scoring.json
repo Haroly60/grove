@@ -1,0 +1,12 @@
+{
+  "_": "Сценарии для rankOptions (SPEC §5.3). Ожидаемый результат — scoring.snap.json рядом; меняешь WEIGHTS — сравни снимок.",
+  "scenarios": [
+    { "name": "не выспался, 22:50, 40 мин до отбоя, сил мало", "problem": 0, "now": "22:50", "toBed": 40, "free": 40, "energy": "low", "urgent": [], "history": {} },
+    { "name": "не выспался, 13:00, свободно 40 мин, сил мало", "problem": 0, "now": "13:00", "toBed": 40, "free": 40, "energy": "low", "urgent": [], "history": {} },
+    { "name": "не выспался, 13:00, свободно 3 ч, норм", "problem": 0, "now": "13:00", "toBed": 600, "free": 180, "energy": "mid", "urgent": [], "history": {} },
+    { "name": "не выспался, 20:30, отчёт завтра", "problem": 0, "now": "20:30", "toBed": 150, "free": 100, "energy": "mid", "urgent": [{ "title": "Отчёт", "due": "завтра" }], "history": {} },
+    { "name": "не могу начать, телефон не помогал 0 из 4", "problem": 1, "now": "11:00", "toBed": 750, "free": 300, "energy": "mid", "urgent": [], "history": { "2": { "uses": 4, "yes": 0, "partial": 0 } } },
+    { "name": "не могу начать, таймер помогал 3 из 4", "problem": 1, "now": "11:00", "toBed": 750, "free": 300, "energy": "mid", "urgent": [], "history": { "0": { "uses": 4, "yes": 3, "partial": 0 } } },
+    { "name": "перегружен, 23:10, свободно 5 мин", "problem": 2, "now": "23:10", "toBed": 20, "free": 5, "energy": "low", "urgent": [], "history": {} }
+  ]
+}

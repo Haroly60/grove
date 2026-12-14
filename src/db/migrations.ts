@@ -114,6 +114,43 @@ export const MIGRATIONS: { version: number; sql: string[] }[] = [
       `CREATE INDEX slices_task ON slices(task_id)`,
     ],
   },
+  {
+    version: 5,
+    sql: [
+      `CREATE TABLE problems (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        sphere_id TEXT,
+        position INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL,
+        deleted INTEGER NOT NULL DEFAULT 0
+      )`,
+      // effects — через запятую: restores, closes_task, protects_sleep, reduces_load.
+      `CREATE TABLE options (
+        id TEXT PRIMARY KEY,
+        problem_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        duration_min INTEGER NOT NULL,
+        energy TEXT NOT NULL DEFAULT 'mid',
+        window_to TEXT,
+        effects TEXT NOT NULL DEFAULT '',
+        cost INTEGER NOT NULL DEFAULT 0,
+        base REAL NOT NULL DEFAULT 0.5,
+        position INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL,
+        deleted INTEGER NOT NULL DEFAULT 0
+      )`,
+      // Выбранный вариант: попадает в план дня; ответ «помогло?» — запись checks с target_id = id применения.
+      `CREATE TABLE applications (
+        id TEXT PRIMARY KEY,
+        option_id TEXT NOT NULL,
+        problem_id TEXT NOT NULL,
+        day TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted INTEGER NOT NULL DEFAULT 0
+      )`,
+    ],
+  },
 ];
 
 export async function migrate(db: Db): Promise<number> {
