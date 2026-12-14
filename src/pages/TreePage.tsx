@@ -18,11 +18,13 @@ export function TreePage() {
   return (
     <main className="relative min-w-0 overflow-hidden">
       <header className="absolute top-7 left-8">
-        <div className="text-sm text-faint">{dateLine(new Date())}</div>
+        <div className="text-sm text-faint">
+          {dateLine(new Date())} · {ru.tree.demo}
+        </div>
         <h1 className="mt-1 text-2xl font-semibold tracking-[-0.01em]">{ru.tree.title}</h1>
       </header>
       {/* Дерево вписано между заголовком и легендой (DESIGN.md §6), поэтому подписи их не пересекают. */}
-      <div className="absolute top-24 right-4 bottom-14 left-4 max-[1100px]:bottom-20">
+      <div className="absolute top-24 right-4 bottom-14 left-4 max-[900px]:bottom-20">
         <Tree t={tree} />
         {tree.empty && (
           <p className="absolute bottom-4 w-full text-center text-muted">{ru.tree.empty}</p>

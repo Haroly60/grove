@@ -21,7 +21,7 @@ export function Tree({ t }: { t: TreeOut }) {
       {t.branches.map((b) => (
         <g
           key={b.id}
-          className="cursor-pointer transition-opacity duration-200"
+          className="transition-opacity duration-200"
           opacity={hover && hover !== b.id ? 0.3 : 1}
           onMouseEnter={() => setHover(b.id)}
           onMouseLeave={() => setHover(null)}

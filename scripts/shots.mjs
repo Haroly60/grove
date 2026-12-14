@@ -1,4 +1,4 @@
-// Скриншоты главного экрана (DESIGN.md §11): светлая и тёмная тема, 1280×800 и 900×600.
+// Скриншоты главного экрана (DESIGN.md §11): тёмная тема, 1280×800 и 900×600.
 // Страница в Chromium без Tauri: база не трогается, дерево на тестовых данных.
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
@@ -11,7 +11,7 @@ await server.listen();
 const url = server.resolvedUrls.local[0];
 const browser = await chromium.launch();
 try {
-  for (const scheme of ['light', 'dark']) {
+  for (const scheme of ['dark']) {
     for (const [w, h] of [[1280, 800], [900, 600]]) {
       const page = await browser.newPage({ viewport: { width: w, height: h }, colorScheme: scheme });
       await page.goto(url);

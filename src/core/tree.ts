@@ -3,7 +3,7 @@
 
 export type Token =
   | 'bark' | 'root' | 'accent' | 'accent-2' | 'accent-soft' | 'fruit' | 'dormant'
-  | 'surface' | 'bg' | 'line' | 'faint';
+  | 'surface' | 'bg' | 'line' | 'faint' | 'fg';
 
 export type Shape =
   | { k: 'path'; d: string; fill?: Token; stroke?: Token; sw?: number; opacity?: number }
@@ -232,7 +232,7 @@ export function layoutTree(input: TreeIn): TreeOut {
         const fx = end[0], fy = end[1] - 30 * k;
         for (let m = 0; m < 5; m++) {
           const a = (m * 72 * Math.PI) / 180, px = fx + Math.sin(a) * 6 * k, py = fy - Math.cos(a) * 6 * k;
-          shapes.push({ k: 'circle', cx: px, cy: py, r: 4.2 * k, fill: dorm ? 'dormant' : 'surface', stroke: dorm ? undefined : 'accent', sw: 1.1 });
+          shapes.push({ k: 'circle', cx: px, cy: py, r: 4.2 * k, fill: dorm ? 'dormant' : 'fg' });
         }
         shapes.push({ k: 'circle', cx: fx, cy: fy, r: 2.4 * k, fill: dorm ? 'dormant' : 'accent' });
         bb.add(fx, fy, 12 * k);

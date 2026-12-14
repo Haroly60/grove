@@ -18,10 +18,10 @@ export function App() {
   else main = <Stub title={page === 'settings' ? ru.nav.settings : ru.nav[page]} text={ru.stub[page]} />;
 
   return (
-    <div className="grid h-full grid-cols-[220px_minmax(0,1fr)_380px] max-[1100px]:grid-cols-[64px_minmax(0,1fr)_340px]">
+    // Правая панель «Сегодня» появится вместе с содержимым (M1+): пустая колонка — ошибка вёрстки.
+    <div className="grid h-full grid-cols-[220px_minmax(0,1fr)] max-[900px]:grid-cols-[64px_minmax(0,1fr)]">
       <Nav />
       {main}
-      <aside className="bg-panel" />
     </div>
   );
 }
