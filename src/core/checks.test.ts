@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, branchState, checkId, dueRules, morningHint, stageOf, weekdayComparison, type CheckLike, type Answer } from './checks.ts';
+import { addDays, branchState, checkId, dueRules, experimentResult, morningHint, stageOf, weekdayComparison, type CheckLike, type Answer } from './checks.ts';
 import type { RuleLike } from './rules.ts';
 
 const TODAY = '2026-12-15'; // вторник
@@ -107,5 +107,21 @@ describe('подсказка утра (§7.3): все 4 ветки и поряд
   it('«Пропустить» прячет подсказку на 3 дня', () => {
     expect(morningHint({ ...base, inboxCount: 20, skipped: { inbox: addDays(TODAY, -2) } })).toBeNull();
     expect(morningHint({ ...base, inboxCount: 20, skipped: { inbox: addDays(TODAY, -3) } })).toMatchObject({ kind: 'inbox' });
+  });
+});
+
+describe('итог эксперимента', () => {
+  it('X из Y дней с поводом в окне эксперимента, причины, закончился', () => {
+    const rule = { id: 'r', sphere_id: 's', if_text: '', then_text: 'x', why: '', status: 'experiment' as const, exp_start: '2026-12-01', exp_days: 14, queue_pos: 0, created_at: 0, version: 1, prev_id: null, source_note_id: null };
+    const cs = [
+      { id: '1', target_id: 'r', day: '2026-12-01', answer: 'yes' as const, reason: null },
+      { id: '2', target_id: 'r', day: '2026-12-02', answer: 'no' as const, reason: 'tired' as const },
+      { id: '3', target_id: 'r', day: '2026-12-03', answer: 'partial' as const, reason: 'tired' as const },
+      { id: '4', target_id: 'r', day: '2026-12-04', answer: 'na' as const, reason: null },
+      { id: '5', target_id: 'r', day: '2026-12-20', answer: 'yes' as const, reason: null },
+    ];
+    const r = experimentResult(rule, cs, '2026-12-15')!;
+    expect(r).toMatchObject({ from: '2026-12-01', to: '2026-12-14', ended: true, answered: 3, kept: 1.5, reasons: [{ reason: 'tired', n: 2 }] });
+    expect(experimentResult(rule, cs, '2026-12-14')!.ended).toBe(false);
   });
 });

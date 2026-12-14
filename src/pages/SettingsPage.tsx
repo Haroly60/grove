@@ -101,6 +101,23 @@ function Hotkey() {
   );
 }
 
+function ReviewDaySection() {
+  const { reviewDay, setReviewDay } = useApp();
+  return (
+    <section>
+      <SectionHead title={ru.review.day} />
+      <div className="flex flex-wrap gap-2 py-2">
+        {[1, 2, 3, 4, 5, 6, 0].map((wd) => (
+          <Chip key={wd} on={reviewDay === wd} onClick={() => void setReviewDay(wd)}>
+            {ru.tasks.week[wd]}
+          </Chip>
+        ))}
+      </div>
+      <p className="text-sm text-muted">{ru.review.dayHint}</p>
+    </section>
+  );
+}
+
 function CapacitySection() {
   const { capacity, setCapacity } = useApp();
   // Понедельник первым, как в календаре.
@@ -245,6 +262,7 @@ export function SettingsPage() {
 
         <Hotkey />
         <Reminders />
+        <ReviewDaySection />
         <CapacitySection />
       </div>
     </main>

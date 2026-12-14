@@ -26,7 +26,7 @@ export function gardenTree(
       return {
         id: s.id,
         name: s.name,
-        today: st.dormant ? 'в покое' : due.size ? `${st.keptToday} из ${due.size}` : live.length ? 'сегодня без проверки' : waiting ? `${waiting} ждут` : 'нет правил',
+        today: st.dormant ? 'в покое' : due.size ? `${st.keptToday} из ${due.size}` : live.length ? (live.every((r) => r.status === 'habit') ? (live.length > 1 ? 'привычки' : 'привычка') : 'не сегодня') : waiting ? `${waiting} ждут` : 'нет правил',
         growth: live.length ? st.growth : 0.3,
         dormant: st.dormant,
         rules: live.map((r) => ({

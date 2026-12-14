@@ -3,8 +3,11 @@ import { Trash2 } from 'lucide-react';
 import { ru } from '../i18n/ru.ts';
 import type { Note } from '../db/grove.ts';
 import { useApp } from '../store.ts';
-import { Chip, inputCls, Quiet } from '../ui/kit.tsx';
+import { Chip, inputCls, Quiet, ruleText } from '../ui/kit.tsx';
 import { hotkeyLabel } from '../ui/Panel.tsx';
+import { similarTo } from '../core/similarity.ts';
+import { RULE_PREFIX, useSimilarIndex } from '../ui/useSimilar.ts';
+import { Act } from '../ui/kit.tsx';
 
 type Tab = Note['kind'];
 
@@ -19,7 +22,31 @@ function when(ms: number): string {
 }
 
 export function InboxPage() {
-  const { notes, rules, hotkey, addNote, setNoteKind, deleteNote, open } = useApp();
+  const { notes, rules, hotkey, addNote, setNoteKind, deleteNote, open, markedNew, markNew } = useApp();
+  const ix = useSimilarIndex();
+  const [flash, setFlash] = useState<string | null>(null);
+  /** §9: похоже на запись или правило старше недели — ненавязчивая строка под записью. */
+  const like = (id: string) => {
+    if (markedNew.includes(id)) return null;
+    const m = similarTo(ix, id);
+    if (!m) return null;
+    if (m.id.startsWith(RULE_PREFIX)) {
+      const r = rules.find((x) => RULE_PREFIX + x.id === m.id);
+      return r ? { text: ruleText(r), when: ru.inbox.likeRule, open: () => open({ kind: 'rule', id: r.id }) } : null;
+    }
+    const n = notes.find((x) => x.id === m.id);
+    return n
+      ? {
+          text: n.text,
+          when: ru.inbox.likeNote(new Date(n.created_at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })),
+          open: () => {
+            setTab(n.kind);
+            setFlash(n.id);
+            setTimeout(() => setFlash(null), 1600);
+          },
+        }
+      : null;
+  };
   const [tab, setTab] = useState<Tab>('inbox');
   const [text, setText] = useState('');
   const list = notes.filter((n) => n.kind === tab);
@@ -54,13 +81,32 @@ export function InboxPage() {
         </div>
         <ul className="mt-4">
           {list.map((n) => (
-            <li key={n.id} className="group flex min-h-14 items-center gap-4 border-t border-line py-2.5 first:border-t-0">
+            <li
+              key={n.id}
+              ref={(el) => { if (flash === n.id) el?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }}
+              className={`group flex min-h-14 items-center gap-4 border-t border-line py-2.5 transition-colors duration-300 first:border-t-0 ${flash === n.id ? 'bg-accent-soft' : ''}`}
+            >
               <div className="min-w-0 flex-1">
                 <div className="font-medium break-words">{n.text}</div>
                 <div className="text-sm text-muted">
                   {when(n.created_at)}
                   {ruled.has(n.id) && <span className="text-faint"> · {ru.inbox.becameRule}</span>}
                 </div>
+                {tab === 'inbox' &&
+                  (() => {
+                    const l = like(n.id);
+                    return (
+                      l && (
+                        <div className="mt-1 text-sm text-muted">
+                          {l.when}: «{l.text}» <Act onClick={l.open}>{ru.inbox.likeOpen}</Act>
+                          <span className="text-faint"> · </span>
+                          <Act className="text-muted hover:text-fg" onClick={() => void markNew(n.id)}>
+                            {ru.inbox.likeNew}
+                          </Act>
+                        </div>
+                      )
+                    );
+                  })()}
               </div>
               <div className="flex shrink-0 items-center">
                 <Quiet className="h-9 text-sm" onClick={() => open({ kind: 'rule', noteId: n.id })}>

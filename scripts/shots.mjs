@@ -27,6 +27,10 @@ async function fill(g, spheres) {
   await g.create('notes', { text: 'Утром всё валится, если нет плана', kind: 'self', created_at: T });
   await g.create('notes', { text: 'Позвонить маме', kind: 'inbox', created_at: T });
   await g.create('notes', { text: 'Купить лампу на стол', kind: 'inbox', created_at: T });
+  // Повтор (§9): тема звонков — две старые записи и свежая во входящих.
+  await g.create('notes', { text: 'Опять откладываю звонок в банк', kind: 'self', created_at: T - 40 * 86_400_000 });
+  await g.create('notes', { text: 'Откладываю звонки, пока не станет срочно', kind: 'self', created_at: T - 16 * 86_400_000 });
+  await g.create('notes', { text: 'Снова откладываю звонок врачу', kind: 'inbox', created_at: T - 3_600_000 });
   const rule = (sphere_id, if_text, then_text, status, start, extra = {}) =>
     g.create('rules', { sphere_id, if_text, then_text, why: '', version: 1, status, created_at: T, exp_start: start, ...extra });
   const [son, work, health] = spheres;
@@ -34,7 +38,7 @@ async function fill(g, spheres) {
     await rule(son, '23:30', 'телефон на зарядку вне кровати', 'experiment', addDays(TODAY, -10), { source_note_id: note }),
     await rule(son, 'не выспался', 'не пью кофе после 14:00', 'habit', addDays(TODAY, -60)),
     await rule(work, 'сел за ПК утром', 'пишу план на день (3 пункта)', 'experiment', addDays(TODAY, -4)),
-    await rule(health, 'проснулся', 'стакан воды и 10 приседаний', 'experiment', addDays(TODAY, -12)),
+    await rule(health, 'проснулся', 'стакан воды и 10 приседаний', 'experiment', addDays(TODAY, -15)),
   ];
   await rule(work, 'задача больше 30 минут', 'записываю первый шаг', 'queue', null, { queue_pos: 1 });
   const reasons = ['tired', 'forgot', 'no_time', 'tired'];
@@ -43,7 +47,7 @@ async function fill(g, spheres) {
     for (const [k, id] of r.entries()) {
       if (k === 0 && i > 10) continue;
       if (k === 2 && i > 4) continue;
-      if (k === 3 && i > 12) continue;
+      if (k === 3 && i > 15) continue;
       const x = rnd();
       const answer = x < 0.62 ? 'yes' : x < 0.75 ? 'partial' : x < 0.93 ? 'no' : 'na';
       const reason = answer === 'no' || answer === 'partial' ? reasons[Math.floor(rnd() * 4)] : null;
@@ -118,8 +122,15 @@ try {
         await page.locator('nav').getByRole('button', { name: 'Что-то мешает' }).click();
         await page.getByRole('button', { name: /Не выспался/ }).click();
         await shot('problem');
+        await page.locator('nav').getByRole('button', { name: 'Итоги' }).click();
+        await page.getByRole('button', { name: 'Обзор недели', exact: true }).click();
+        await shot('review');
+        await page.keyboard.press('Escape');
         await page.locator('nav').getByRole('button', { name: 'Дерево' }).click();
-        await page.getByRole('button', { name: 'Начать' }).click();
+        await page.getByRole('button', { name: 'Решить', exact: true }).click();
+        await shot('rule-ended');
+        await page.keyboard.press('Escape');
+        await page.getByRole('button', { name: 'Начать', exact: true }).click();
         await shot('evening');
       }
       await page.close();

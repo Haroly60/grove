@@ -73,8 +73,8 @@ export function Nav({ compact }: { compact: boolean }) {
               className={`flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left ${on ? 'bg-surface-2 text-fg' : 'text-muted hover:text-fg'}`}
             >
               <i className={`size-2 shrink-0 rounded-full ${b.dormant ? 'bg-dormant' : 'bg-accent'}`} />
-              <span className="truncate">{b.name}</span>
-              <span className="ml-auto shrink-0 text-xs text-faint">{b.today}</span>
+              <span className="max-w-[62%] shrink-0 truncate">{b.name}</span>
+              <span className="ml-auto min-w-0 truncate text-xs text-faint">{b.today}</span>
             </button>
           );
         })}

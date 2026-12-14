@@ -2,7 +2,9 @@
 import { useEffect, useState } from 'react';
 import { isTauri } from '../db/tauri.ts';
 import { X } from 'lucide-react';
-import { addDays, dueRules, morningHint } from '../core/checks.ts';
+import { addDays, dueRules, experimentResult, morningHint } from '../core/checks.ts';
+import { resultText } from './RuleDialog.tsx';
+import { reviewDue } from '../core/review.ts';
 import { isDone, plan, sliceMinutes, fmtMin, todayTasks } from '../core/plan.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp } from '../store.ts';
@@ -219,6 +221,34 @@ export function ChosenToday({ today }: { today: string }) {
   return (
     <Line>
       {ru.problems.today(titles)} <Act onClick={() => go('problem')}>{ru.problems.open}</Act>
+    </Line>
+  );
+}
+
+/** Закончившийся эксперимент (§4.2): итог одной строкой и переход к решению. */
+export function EndedExperiment({ today }: { today: string }) {
+  const { rules, checks, open } = useApp();
+  for (const r of rules) {
+    if (r.status !== 'experiment') continue;
+    const res = experimentResult(r, checks, today);
+    if (!res?.ended) continue;
+    return (
+      <Line>
+        {ru.rule.endedLine(r.then_text, resultText(res))} <Act onClick={() => open({ kind: 'rule', id: r.id })}>{ru.rule.decide}</Act>
+      </Line>
+    );
+  }
+  return null;
+}
+
+/** §3.5: в день обзора (и на следующий, если не сделан) — одна строка. */
+export function ReviewLine({ today }: { today: string }) {
+  const { reviewDay, reviewDone, open } = useApp();
+  const due = reviewDue(today, reviewDay, reviewDone);
+  if (!due) return null;
+  return (
+    <Line>
+      {due === today ? ru.review.line : ru.review.lineLate} <Act onClick={() => open({ kind: 'review', day: today })}>{ru.review.start}</Act>
     </Line>
   );
 }

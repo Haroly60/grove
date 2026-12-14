@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { dayKey } from '../core/day.ts';
 import { experimentDay, experiments, IF_HINTS, planStart, vagueness, versionChain, type Status } from '../core/rules.ts';
+import { experimentResult, REASON_TEXT, type ExperimentResult } from '../core/checks.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp, type RuleDraft } from '../store.ts';
 import { Act, Chip, Primary, Quiet, inputCls, Modal, ruleText } from './kit.tsx';
@@ -9,6 +10,14 @@ type Start = 'experiment' | 'queue' | 'idea';
 
 function shortDate(ms: number): string {
   return new Date(ms).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+}
+
+const dayShort = (d: string) => shortDate(Date.parse(d + 'T12:00:00'));
+const fmt = (n: number) => String(n).replace('.', ',');
+
+/** «соблюдал 9 из 12 дней с поводом» / «без отметок». */
+export function resultText(r: ExperimentResult): string {
+  return r.answered ? ru.rule.result(fmt(r.kept), r.answered) : ru.rule.noResult;
 }
 
 export function RuleDialog({ id, sphereId, noteId }: { id?: string; sphereId?: string; noteId?: string }) {
@@ -60,7 +69,11 @@ export function RuleDialog({ id, sphereId, noteId }: { id?: string; sphereId?: s
     if (await st.setRuleStatus(rule.id, s, s === 'experiment' ? (demote ?? undefined) : undefined)) close();
   }
 
-  const day = rule ? experimentDay(rule, dayKey(new Date())) : null;
+  const today = dayKey(new Date());
+  const day = rule ? experimentDay(rule, today) : null;
+  const result = rule ? experimentResult(rule, st.checks, today) : null;
+  const ended = !!rule && rule.status === 'experiment' && !!result?.ended;
+  const thenRef = useRef<HTMLInputElement>(null);
   const showLimit = (!rule && start === 'experiment' && plan.kind === 'choose') || (!!rule && start === 'experiment' && plan.kind === 'choose' && rule.status !== 'experiment');
 
   return (
@@ -126,7 +139,7 @@ export function RuleDialog({ id, sphereId, noteId }: { id?: string; sphereId?: s
 
         <label className="block">
           <span className="mb-2 block text-sm text-muted">{ru.rule.then}</span>
-          <input className={inputCls} value={d.then_text} placeholder={ru.rule.thenPlaceholder} onChange={(e) => set({ then_text: e.target.value })} />
+          <input ref={thenRef} className={inputCls} value={d.then_text} placeholder={ru.rule.thenPlaceholder} onChange={(e) => set({ then_text: e.target.value })} />
         </label>
 
         {vague && d.then_text.trim() && (
@@ -156,7 +169,31 @@ export function RuleDialog({ id, sphereId, noteId }: { id?: string; sphereId?: s
           </div>
         )}
 
-        {rule && (
+        {ended && result && (
+          <div className="rounded-xl bg-accent-soft p-4" ref={(el) => el?.scrollIntoView({ block: 'nearest' })}>
+            <p className="mb-1 font-semibold">{ru.rule.endedTitle(rule!.exp_days)}</p>
+            <p className="mb-3 text-muted">
+              {resultText(result)}
+              {result.reasons.length > 0 && `. ${ru.stats.reasons(result.reasons.slice(0, 2).map((x) => `${REASON_TEXT[x.reason]} (${x.n})`).join(', '))}`}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Chip onClick={() => void status('habit')}>{ru.rule.becameHabit}</Chip>
+              <Chip
+                onClick={() => {
+                  setAsVersion(true);
+                  thenRef.current?.focus();
+                  thenRef.current?.select();
+                }}
+              >
+                {ru.rule.change}
+              </Chip>
+              <Chip onClick={() => void status('archive')}>{ru.rule.archiveIt}</Chip>
+            </div>
+            {asVersion && !textChanged && <p className="mt-3 text-sm text-muted">{ru.rule.changeHint}</p>}
+          </div>
+        )}
+
+        {rule && !ended && (
           <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-sm">
             <span className="mr-2 text-muted">
               {ru.rule.status[rule.status]}
@@ -211,7 +248,13 @@ export function RuleDialog({ id, sphereId, noteId }: { id?: string; sphereId?: s
                 <li key={v.id} className={`flex gap-3 border-t border-line py-2.5 text-sm ${v.id === rule?.id ? 'text-fg' : 'text-muted'}`}>
                   <span className="w-7 shrink-0 text-faint">v{v.version}</span>
                   <span className="flex-1">{ruleText(v)}</span>
-                  <span className="shrink-0 text-faint">{shortDate(v.created_at)}</span>
+                  <span className="shrink-0 text-right text-faint">
+                    {(() => {
+                      // §4.2: у каждой версии даты и итог.
+                      const r = experimentResult(v, st.checks, today);
+                      return r ? `${dayShort(r.from)}–${dayShort(r.to)} · ${resultText(r)}` : shortDate(v.created_at);
+                    })()}
+                  </span>
                 </li>
               ))}
             </ol>

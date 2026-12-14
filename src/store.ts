@@ -7,6 +7,7 @@ import { connect } from './db/connect.ts';
 import type { Application, Check, Grove, Intention, Item, Note, OptionRow, Problem, Rule, Slice, Sphere, Task } from './db/grove.ts';
 import { DEFAULT_CAPACITY, type Capacity } from './core/plan.ts';
 import { checkId, type Answer, type Reason } from './core/checks.ts';
+import { REVIEW_DEFAULT_DAY } from './core/review.ts';
 import { DEFAULT_REMINDERS, type ReminderSettings } from './core/reminders.ts';
 import { isTauri } from './db/tauri.ts';
 import { ru } from './i18n/ru.ts';
@@ -18,7 +19,8 @@ export type Dialog =
   | { kind: 'templates' }
   | { kind: 'evening'; day: string }
   | { kind: 'task'; id?: string; sphereId?: string }
-  | { kind: 'sphere' };
+  | { kind: 'sphere' }
+  | { kind: 'review'; day: string };
 
 export interface Toast {
   id: number;
@@ -50,6 +52,11 @@ interface AppState {
   options: OptionRow[];
   applications: Application[];
   bedtime: string;
+  /** записи, о которых сказали «Это новое» — им не показываем «похоже» */
+  markedNew: string[];
+  /** день недели обзора (0 — воскресенье) и день, за который обзор сделан */
+  reviewDay: number;
+  reviewDone: string | null;
   /** проблема, отложенная «на завтра утро» */
   problemLater: { problemId: string; day: string } | null;
   capacity: Capacity;
@@ -101,6 +108,9 @@ interface AppState {
   cancelApplication(id: string): Promise<void>;
   deferProblem(problemId: string | null): Promise<void>;
   setBedtime(t: string): Promise<void>;
+  markNew(noteId: string): Promise<void>;
+  setReviewDay(d: number): Promise<void>;
+  finishReview(day: string): Promise<void>;
   setMaxExp(n: number): Promise<void>;
   setHotkey(hk: string): Promise<string | null>;
 }
@@ -162,6 +172,9 @@ export const useApp = create<AppState>((set, get) => {
     options: [],
     applications: [],
     bedtime: '23:30',
+    markedNew: [],
+    reviewDay: REVIEW_DEFAULT_DAY,
+    reviewDone: null,
     problemLater: null,
     capacity: DEFAULT_CAPACITY,
     skips: {},
@@ -211,7 +224,7 @@ export const useApp = create<AppState>((set, get) => {
         g.getMeta('reminders'),
       ]);
       const [df, tasks, slices, capacity] = await Promise.all([g.getMeta('day_focus'), g.tasks(), g.slices(), g.getMeta('capacity')]);
-      const [problems, options, applications, bedtime, later] = await Promise.all([g.problems(), g.options(), g.applications(), g.getMeta('bedtime'), g.getMeta('problem_later')]);
+      const [problems, options, applications, bedtime, later, markedNew, reviewDay, reviewDone] = await Promise.all([g.problems(), g.options(), g.applications(), g.getMeta('bedtime'), g.getMeta('problem_later'), g.getMeta('marked_new'), g.getMeta('review_day'), g.getMeta('review_done')]);
       const live = new Set(spheres.map((s) => s.id));
       const liveTasks = tasks.filter((t) => live.has(t.sphere_id));
       const taskIds = new Set(liveTasks.map((t) => t.id));
@@ -223,6 +236,9 @@ export const useApp = create<AppState>((set, get) => {
         options,
         applications,
         bedtime: bedtime ?? '23:30',
+        markedNew: markedNew ? JSON.parse(markedNew) : [],
+        reviewDay: reviewDay ? Number(reviewDay) : REVIEW_DEFAULT_DAY,
+        reviewDone,
         problemLater: later ? JSON.parse(later) : null,
         spheres,
         // Правила удалённого направления скрыты, но не стёрты: «Отменить» вернёт их вместе с веткой.
@@ -499,6 +515,19 @@ export const useApp = create<AppState>((set, get) => {
       const [y, m, d] = today().split('-').map(Number);
       const tomorrow = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
       await run((g) => g.setMeta('problem_later', problemId ? JSON.stringify({ problemId, day: tomorrow }) : ''));
+    },
+
+    async markNew(noteId) {
+      const next = [...get().markedNew, noteId].slice(-500);
+      await run((g) => g.setMeta('marked_new', JSON.stringify(next)));
+    },
+
+    async setReviewDay(d) {
+      await run((g) => g.setMeta('review_day', String(d)));
+    },
+
+    async finishReview(day) {
+      await run((g) => g.setMeta('review_done', day));
     },
 
     async setBedtime(t) {

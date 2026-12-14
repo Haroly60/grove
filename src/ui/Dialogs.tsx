@@ -5,6 +5,7 @@ import { useApp } from '../store.ts';
 import { inputCls, Modal, Primary, Quiet } from './kit.tsx';
 import { EveningDialog } from './EveningDialog.tsx';
 import { RuleDialog } from './RuleDialog.tsx';
+import { ReviewDialog } from './ReviewDialog.tsx';
 import { TaskDialog } from './TaskDialog.tsx';
 
 function Templates() {
@@ -95,5 +96,6 @@ export function Dialogs() {
   if (d.kind === 'templates') return <Templates />;
   if (d.kind === 'task') return <TaskDialog key={d.id ?? 'new'} id={d.id} sphereId={d.sphereId} />;
   if (d.kind === 'evening') return <EveningDialog key={d.day} day={d.day} />;
+  if (d.kind === 'review') return <ReviewDialog key={d.day} day={d.day} />;
   return <NewSphere />;
 }

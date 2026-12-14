@@ -4,7 +4,7 @@ import type { Rule } from '../db/grove.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp } from '../store.ts';
 import { Act, inputCls, Primary, RuleIcon, ruleText, SectionHead } from './kit.tsx';
-import { AutostartAsk, ChosenToday, EveningCard, eveningState, eveningVisible, Intentions, Morning, TodayTasks } from './Today.tsx';
+import { AutostartAsk, ChosenToday, EndedExperiment, ReviewLine, EveningCard, eveningState, eveningVisible, Intentions, Morning, TodayTasks } from './Today.tsx';
 import { TaskRow } from '../pages/TasksPage.tsx';
 import { isDone } from '../core/plan.ts';
 import { useToday } from './useToday.ts';
@@ -72,6 +72,7 @@ export function Panel() {
   const sphereName = (id: string) => spheres.find((s) => s.id === id)?.name ?? '';
   const day = (r: Rule) => {
     const d = experimentDay(r, today);
+    if (d != null && d > r.exp_days) return ru.rule.endedSub;
     return d == null ? '' : ru.panel.day(d, r.exp_days);
   };
   const join = (...xs: string[]) => xs.filter(Boolean).join(' · ');
@@ -112,6 +113,8 @@ export function Panel() {
     <aside className="flex min-h-0 flex-col gap-6 overflow-y-auto bg-panel px-6 pt-6 pb-5">
       <CaptureField />
       <AutostartAsk />
+      <EndedExperiment today={today} />
+      <ReviewLine today={today} />
       <Morning today={today} />
       {evening && <EveningCard today={today} />}
       <TodayTasks today={today} />

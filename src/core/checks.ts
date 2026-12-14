@@ -215,3 +215,34 @@ export function morningHint(input: {
 
   return cands.find((h) => fresh(h.key)) ?? null;
 }
+
+export interface ExperimentResult {
+  from: string;
+  to: string;
+  /** закончился: сегодня позже последнего дня */
+  ended: boolean;
+  /** дней с поводом (ответ не «не было повода») */
+  answered: number;
+  /** соблюдено (частично = 0.5) */
+  kept: number;
+  /** частые причины срыва, по убыванию */
+  reasons: { reason: Reason; n: number }[];
+}
+
+/** Итог эксперимента (§4.2): соблюдал X из Y дней с поводом, частые причины. null — эксперимента не было. */
+export function experimentResult(rule: RuleLike, checks: CheckLike[], today: string): ExperimentResult | null {
+  if (!rule.exp_start) return null;
+  const end = addDays(rule.exp_start, rule.exp_days - 1);
+  const to = today < end ? today : end;
+  const mine = checks.filter((c) => c.target_id === rule.id && c.day >= rule.exp_start! && c.day <= to && c.answer !== 'na');
+  const m = new Map<Reason, number>();
+  for (const c of mine) if (c.reason && c.answer !== 'yes') m.set(c.reason, (m.get(c.reason) ?? 0) + 1);
+  return {
+    from: rule.exp_start,
+    to,
+    ended: today > end,
+    answered: mine.length,
+    kept: mine.reduce((a, c) => a + score(c.answer), 0),
+    reasons: [...m.entries()].sort((a, b) => b[1] - a[1]).map(([reason, n]) => ({ reason, n })),
+  };
+}

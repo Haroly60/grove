@@ -7,7 +7,7 @@ import { optionHelp, reasons, share, trend, weekly, WEEKS, type WeekBar } from '
 import { ru } from '../i18n/ru.ts';
 import { useApp } from '../store.ts';
 import { DaySummary, daySteps } from '../ui/EveningDialog.tsx';
-import { ruleText, SectionHead } from '../ui/kit.tsx';
+import { Act, ruleText, SectionHead } from '../ui/kit.tsx';
 import { useToday } from '../ui/useToday.ts';
 
 const BAR = 8, GAP = 4, H = 32;
@@ -66,7 +66,10 @@ export function StatsPage() {
   return (
     <main className="min-h-0 min-w-0 overflow-y-auto px-8 pt-7 pb-10">
       <div className="mx-auto max-w-[760px]">
-        <h1 className="mb-7 text-2xl font-semibold tracking-[-0.01em]">{ru.stats.title}</h1>
+        <div className="mb-7 flex items-baseline justify-between gap-4">
+          <h1 className="text-2xl font-semibold tracking-[-0.01em]">{ru.stats.title}</h1>
+          <Act onClick={() => st.open({ kind: 'review', day: today })}>{ru.review.open}</Act>
+        </div>
 
         <section className="mb-9">
           <SectionHead title={ru.stats.today} />
