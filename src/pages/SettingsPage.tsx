@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
 import { MAX_EXPERIMENTS_LIMIT } from '../core/rules.ts';
 import { isTauri } from '../db/tauri.ts';
@@ -6,6 +6,7 @@ import { ru } from '../i18n/ru.ts';
 import { useApp } from '../store.ts';
 import { Act, Chip, inputCls, Primary, Quiet, SectionHead } from '../ui/kit.tsx';
 import { agoText } from '../core/sync.ts';
+import { ImportError, parseExport, type ExportDoc } from '../core/transfer.ts';
 import { hotkeyLabel } from '../ui/Panel.tsx';
 
 /** Сочетание из события клавиатуры в формате Tauri: «Ctrl+Alt+Space». null — пока только модификаторы. */
@@ -158,6 +159,68 @@ function SyncSection() {
         </>
       )}
       {grove && <p className="mt-2 text-sm text-faint">{ru.sync.device(grove.device)}</p>}
+    </section>
+  );
+}
+
+function DataSection() {
+  const { grove, backup, backupError, exportData, importData } = useApp();
+  const [pending, setPending] = useState<{ doc: ExportDoc; created: number; changed: number } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const pick = async (f: File | undefined) => {
+    setErr(null);
+    setPending(null);
+    if (!f || !grove) return;
+    try {
+      const doc = parseExport(await f.text());
+      const { planImport } = await import('../db/transfer.ts');
+      const p = await planImport(grove, doc);
+      setPending({ doc, created: p.created, changed: p.changed });
+    } catch (e) {
+      setErr(e instanceof ImportError ? e.message : String(e));
+    }
+  };
+  const fmt = (d: string) => new Date(d.length === 10 ? d + 'T12:00:00' : d).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+  return (
+    <section>
+      <SectionHead title={ru.data.title} />
+      <div className="flex flex-wrap gap-x-5 gap-y-2 py-2">
+        <Act onClick={() => void exportData()}>{ru.data.export}</Act>
+        <Act onClick={() => fileRef.current?.click()}>{ru.data.import}</Act>
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".json,application/json"
+          hidden
+          onChange={(e) => {
+            void pick(e.target.files?.[0]);
+            e.target.value = '';
+          }}
+        />
+      </div>
+      <p className="text-sm text-muted">{ru.data.exportHint}</p>
+      {err && <p className="mt-2 text-sm text-danger">{err}</p>}
+      {pending && (
+        <div className="mt-3 rounded-xl border border-line p-4">
+          <p className="mb-3">
+            {pending.doc.exported_at && `${ru.data.from(fmt(pending.doc.exported_at))} `}
+            {ru.data.plan(pending.created, pending.changed)}
+          </p>
+          <div className="flex gap-2">
+            {(pending.created > 0 || pending.changed > 0) && (
+              <Primary onClick={() => void importData(pending.doc).then((ok) => ok && setPending(null))}>{ru.data.apply}</Primary>
+            )}
+            <Quiet onClick={() => setPending(null)}>{ru.data.cancel}</Quiet>
+          </div>
+        </div>
+      )}
+      {backup && backup.last && (
+        <p className="mt-3 text-sm text-muted">
+          {ru.data.backups(backup.count, fmt(backup.last))} {ru.data.backupsIn} <code className="break-all text-faint">{backup.dir}</code>
+        </p>
+      )}
+      {backupError && <p className="mt-2 text-sm text-danger">{ru.data.backupFailed(backupError)}</p>}
     </section>
   );
 }
@@ -325,6 +388,7 @@ export function SettingsPage() {
         <Reminders />
         <ReviewDaySection />
         <SyncSection />
+        <DataSection />
         <CapacitySection />
       </div>
     </main>

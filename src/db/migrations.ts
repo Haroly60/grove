@@ -153,11 +153,12 @@ export const MIGRATIONS: { version: number; sql: string[] }[] = [
   },
 ];
 
-export async function migrate(db: Db): Promise<number> {
+/** `list` — для тестов: можно остановиться на старой версии схемы. */
+export async function migrate(db: Db, list = MIGRATIONS): Promise<number> {
   await db.batch([{ sql: `CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY)` }]);
   const rows = await db.select<{ v: number | null }>(`SELECT MAX(version) AS v FROM schema_version`);
   let current = rows[0]?.v ?? 0;
-  for (const m of MIGRATIONS) {
+  for (const m of list) {
     if (m.version <= current) continue;
     try {
       await db.batch([

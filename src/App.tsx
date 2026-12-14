@@ -14,6 +14,7 @@ import { Nav } from './ui/Nav.tsx';
 import { Panel } from './ui/Panel.tsx';
 import { useReminders } from './ui/useReminders.ts';
 import { useSync } from './ui/useSync.ts';
+import { useBackup } from './ui/useBackup.ts';
 
 export function App() {
   const { page, status, error, load } = useApp();
@@ -22,6 +23,7 @@ export function App() {
   }, [load]);
   useReminders();
   useSync();
+  useBackup();
 
   let main;
   if (status === 'error') main = <Stub title={ru.app} text={ru.errors.db(error)} />;

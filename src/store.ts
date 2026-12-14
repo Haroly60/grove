@@ -8,6 +8,7 @@ import type { Application, Check, Grove, Intention, Item, Note, OptionRow, Probl
 import { DEFAULT_CAPACITY, type Capacity } from './core/plan.ts';
 import { checkId, type Answer, type Reason } from './core/checks.ts';
 import { REVIEW_DEFAULT_DAY } from './core/review.ts';
+import type { ExportDoc } from './core/transfer.ts';
 import { DEFAULT_REMINDERS, type ReminderSettings } from './core/reminders.ts';
 import { isTauri } from './db/tauri.ts';
 import { ru } from './i18n/ru.ts';
@@ -57,6 +58,8 @@ interface AppState {
   /** день недели обзора (0 — воскресенье) и день, за который обзор сделан */
   /** папка синхронизации (§8), время последнего прохода и ошибка последнего прохода */
   syncDir: string | null;
+  backup: { dir: string; count: number; last: string | null } | null;
+  backupError: string | null;
   syncLast: number | null;
   syncError: string | null;
   reviewDay: number;
@@ -116,6 +119,9 @@ interface AppState {
   setReviewDay(d: number): Promise<void>;
   setSyncDir(dir: string | null): Promise<void>;
   syncNow(): Promise<boolean>;
+  exportData(): Promise<void>;
+  /** применить разобранный файл экспорта */
+  importData(doc: ExportDoc): Promise<boolean>;
   finishReview(day: string): Promise<void>;
   setMaxExp(n: number): Promise<void>;
   setHotkey(hk: string): Promise<string | null>;
@@ -181,6 +187,8 @@ export const useApp = create<AppState>((set, get) => {
     bedtime: '23:30',
     markedNew: [],
     syncDir: null,
+    backup: null,
+    backupError: null,
     syncLast: null,
     syncError: null,
     reviewDay: REVIEW_DEFAULT_DAY,
@@ -565,6 +573,37 @@ export const useApp = create<AppState>((set, get) => {
       } finally {
         syncing = false;
       }
+    },
+
+    async exportData() {
+      const g = get().grove;
+      if (!g) return;
+      try {
+        const { exportGrove } = await import('./db/transfer.ts');
+        const text = JSON.stringify(await exportGrove(g), null, 1);
+        const name = `grove-${dayKey(new Date())}.json`;
+        if (isTauri()) {
+          const { invoke } = await import('@tauri-apps/api/core');
+          const path = await invoke<string>('save_export', { name, text });
+          get().say(ru.data.saved(path));
+        } else {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+          a.download = name;
+          a.click();
+          URL.revokeObjectURL(a.href);
+        }
+      } catch (e) {
+        set({ toast: { id: ++toastSeq, text: ru.data.exportFailed(e instanceof Error ? e.message : String(e)), error: true } });
+      }
+    },
+
+    async importData(doc) {
+      return run(async (g) => {
+        const { applyImport } = await import('./db/transfer.ts');
+        const r = await applyImport(g, doc);
+        get().say(ru.data.imported(r.created, r.changed));
+      });
     },
 
     async setReviewDay(d) {

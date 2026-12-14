@@ -1,3 +1,4 @@
+mod backup;
 mod db;
 mod syncfs;
 
@@ -176,7 +177,7 @@ pub fn run() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![db::db_select, db::db_batch, set_hotkey, hide_capture, platform, syncfs::sync_list, syncfs::sync_read_from, syncfs::sync_append, syncfs::sync_check])
+        .invoke_handler(tauri::generate_handler![db::db_select, db::db_batch, set_hotkey, hide_capture, platform, syncfs::sync_list, syncfs::sync_read_from, syncfs::sync_append, syncfs::sync_check, backup::db_backup, backup::save_export])
         .run(tauri::generate_context!())
         .expect("не удалось запустить Grove");
 }
