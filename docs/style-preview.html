@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grove — дерево</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#FAFAF7;--panel:#F2F3EE;--surface:#FFFFFF;--surface-2:#E9EBE4;--line:#DFE1D9;
+  --fg:#1C211E;--muted:#646B63;--faint:#9AA097;
+  --accent:#4F8A4B;--accent-2:#79AD6C;--accent-fg:#FFFFFF;--accent-soft:#E4F0DF;
+  --bark:#6E6457;--root:#B9B2A6;
+  --fruit:#DD8550;--fruit-soft:#FBEADB;--dormant:#CDD1C7;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#111312;--panel:#171A18;--surface:#1D201E;--surface-2:#252926;--line:#2B302C;
+  --fg:#E9ECE8;--muted:#99A198;--faint:#626961;
+  --accent:#7DB874;--accent-2:#4E8048;--accent-fg:#0F1D0E;--accent-soft:#1E2B1D;
+  --bark:#8A7F70;--root:#4A463F;
+  --fruit:#E99D68;--fruit-soft:#33261C;--dormant:#3A403A;color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#111312;--panel:#171A18;--surface:#1D201E;--surface-2:#252926;--line:#2B302C;
+  --fg:#E9ECE8;--muted:#99A198;--faint:#626961;
+  --accent:#7DB874;--accent-2:#4E8048;--accent-fg:#0F1D0E;--accent-soft:#1E2B1D;
+  --bark:#8A7F70;--root:#4A463F;
+  --fruit:#E99D68;--fruit-soft:#33261C;--dormant:#3A403A;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font:14px/1.45 Onest,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow:hidden}
+button,input{font:inherit;color:inherit}
+.app{display:grid;grid-template-columns:220px 1fr 380px;height:100vh}
+/* nav */
+nav{background:var(--panel);padding:20px 12px;display:flex;flex-direction:column;gap:2px}
+.brand{display:flex;align-items:center;gap:8px;padding:2px 10px 22px;font-weight:700;font-size:17px;letter-spacing:-.01em}
+nav a{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:8px;color:var(--muted);cursor:pointer;font-weight:500}
+nav a:hover{color:var(--fg)}
+nav a.on{color:var(--fg);background:var(--surface-2)}
+nav a .n{margin-left:auto;font-size:12px;color:var(--faint);font-weight:400}
+nav svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.navsec{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);padding:20px 10px 8px;font-weight:600}
+.br{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:8px;cursor:pointer;color:var(--muted)}
+.br:hover{color:var(--fg);background:var(--surface-2)}
+.br i{width:8px;height:8px;border-radius:50%;background:var(--accent);flex:none}
+.br i.d{background:var(--dormant)}
+.br .n{margin-left:auto;font-size:12px;color:var(--faint)}
+nav .sp{flex:1}
+/* tree stage */
+.stage{position:relative;overflow:hidden}
+.stage svg#tree{position:absolute;inset:0;width:100%;height:100%}
+.over{position:absolute;left:32px;top:28px;right:32px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
+.over>*{pointer-events:auto}
+.title .e{color:var(--faint);font-size:13px;margin-bottom:4px}
+.title h1{font-size:30px;font-weight:700;letter-spacing:-.02em;line-height:1.15}
+.title .s{color:var(--muted);margin-top:6px}
+.back{display:none;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:8px;border:0;background:var(--surface-2);cursor:pointer;font-weight:500}
+.zoomed .back{display:inline-flex}
+.key{position:absolute;left:32px;bottom:24px;display:flex;gap:22px;color:var(--faint);font-size:12px}
+.key span{display:flex;align-items:center;gap:7px}
+.key svg{width:16px;height:16px}
+.branch{cursor:pointer;transition:opacity .2s}
+.dim .branch:not(.hl){opacity:.28}
+.dim #halo{opacity:.4}
+.lbl{font-family:Onest;pointer-events:none}
+/* panel */
+aside{background:var(--panel);padding:24px 24px 20px;display:flex;flex-direction:column;gap:22px;overflow:auto}
+.cap{display:flex;align-items:center;gap:10px;height:44px;padding:0 14px;border-radius:10px;background:var(--surface);border:1px solid var(--line);color:var(--faint);cursor:text}
+.cap kbd{margin-left:auto;font:12px Onest;color:var(--faint);border:1px solid var(--line);border-radius:5px;padding:1px 6px}
+.hint{display:flex;gap:10px;color:var(--muted)}
+.hint i{width:6px;height:6px;border-radius:50%;background:var(--accent);margin-top:7px;flex:none}
+.hint a{color:var(--accent);font-weight:600;cursor:pointer}
+h2{font-size:13px;font-weight:600;color:var(--muted);display:flex;justify-content:space-between;margin-bottom:6px}
+h2 span{font-weight:400;color:var(--faint)}
+.row{display:flex;align-items:center;gap:12px;padding:10px 0}
+.row+.row{border-top:1px solid var(--line)}
+.row .info{flex:1;min-width:0}.row .t{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row .d{color:var(--muted);font-size:12px}
+.tag{font-size:12px;font-weight:500;color:var(--fruit);background:var(--fruit-soft);padding:2px 8px;border-radius:999px;white-space:nowrap}
+.ok{font-size:12px;color:var(--accent);font-weight:500;white-space:nowrap}
+.no{font-size:12px;color:var(--faint);white-space:nowrap}
+.eve{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;align-items:center;gap:14px}
+.eve .info{flex:1}.eve .t{font-weight:600}.eve .d{color:var(--muted);font-size:12px}
+.btn{height:36px;padding:0 14px;border-radius:8px;border:0;font-weight:600;cursor:pointer;background:var(--accent);color:var(--accent-fg);white-space:nowrap}
+.btn.soft{background:var(--surface-2);color:var(--fg);font-weight:500}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;align-items:end;height:74px}
+.week div{display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end;font-size:11px;color:var(--faint)}
+.week b{display:block;width:100%;border-radius:4px;background:var(--accent-soft)}
+.week .today b{background:var(--accent)}
+.week .today{color:var(--fg);font-weight:600}
+.pv{display:none}.pv.on{display:flex;flex-direction:column;gap:22px}
+.stats{display:flex;gap:26px}
+.stats .k{font-size:26px;font-weight:700;letter-spacing:-.02em;line-height:1}
+.stats .v{font-size:12px;color:var(--muted);margin-top:4px}
+@media (max-width:1100px){.app{grid-template-columns:64px 1fr 340px}nav .brand span,nav a span,.navsec,.br{display:none}}
+</style>
+</head>
+<body>
+<div class="app">
+<nav>
+  <div class="brand"><svg viewBox="0 0 20 20" style="width:20px;height:20px"><path d="M10 18V9" stroke="var(--bark)" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="10" cy="7" r="5.5" fill="var(--accent)" stroke="none"/><circle cx="13.5" cy="9.5" r="2.2" fill="var(--fruit)" stroke="none"/></svg><span>Grove</span></div>
+  <a class="on"><svg viewBox="0 0 24 24"><path d="M12 21v-7"/><circle cx="12" cy="9" r="6"/></svg><span>Дерево</span></a>
+  <a><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 5c0-2 1-3 3-3"/></svg><span>Дела</span><span class="n">7</span></a>
+  <a><svg viewBox="0 0 24 24"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg><span>Что-то мешает</span></a>
+  <a><svg viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/></svg><span>Входящие</span><span class="n">4</span></a>
+  <a><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Итоги</span></a>
+  <div class="navsec">Направления</div>
+  <div id="brlist"></div>
+  <div class="sp"></div>
+  <a><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg><span>Настройки</span></a>
+</nav>
+
+<div class="stage" id="stage">
+  <svg id="tree" preserveAspectRatio="xMidYMid meet"></svg>
+  <div class="over">
+    <div class="title"><div class="e" id="te">Вторник, 15 декабря</div><h1 id="th">Твоё дерево</h1><div class="s" id="ts">растёт 9 недель · сегодня собрано 3 плода</div></div>
+    <button class="back" id="back">← Всё дерево</button>
+  </div>
+  <div class="key">
+    <span><svg viewBox="0 0 16 16"><path d="M3 13c2-6 6-9 10-10-1 5-4 9-10 10z" fill="var(--accent)"/></svg>листья — правила</span>
+    <span><svg viewBox="0 0 16 16"><circle cx="8" cy="9" r="6" fill="var(--fruit)"/></svg>плоды — дела</span>
+    <span><svg viewBox="0 0 16 16"><path d="M8 2v5M8 7l-5 7M8 7l5 7M8 10l-1 5" stroke="var(--root)" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>корни — записи о себе: 14, из них 6 стали правилами</span>
+  </div>
+</div>
+
+<aside>
+  <div class="pv on" id="pv-day">
+    <div class="cap">Записать мысль…<kbd>Ctrl Alt Space</kbd></div>
+    <div class="hint"><i></i><div>Ветка «Сон» вчера почти не росла. <a>Сделать фокусом дня</a></div></div>
+    <div><h2>Собрать сегодня <span>≈ 1 ч 35 мин</span></h2><div id="todayList"></div></div>
+    <div class="eve"><div class="info"><div class="t">Вечерняя проверка</div><div class="d">3 правила · около минуты</div></div><button class="btn">Начать</button></div>
+    <div><h2>Урожай недели <span>плоды и соблюдённые правила</span></h2><div class="week" id="week"></div></div>
+  </div>
+  <div class="pv" id="pv-branch"></div>
+</aside>
+</div>
+
+<script>
+const NS='http://www.w3.org/2000/svg';
+const el=(n,a,p)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);p&&p.appendChild(e);return e};
+const txt=(s,a,p)=>{const e=el('text',a,p);e.textContent=s;return e};
+function rnd(seed){let s=seed>>>0;return()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296}}
+const q=(p0,c,p1,t)=>[(1-t)**2*p0[0]+2*(1-t)*t*c[0]+t*t*p1[0],(1-t)**2*p0[1]+2*(1-t)*t*c[1]+t*t*p1[1]];
+function taper(p0,c,p1,w0,w1,attrs,parent){
+  const N=24,L=[],R=[];
+  for(let i=0;i<=N;i++){const t=i/N,a=q(p0,c,p1,Math.max(0,t-.01)),b=q(p0,c,p1,Math.min(1,t+.01)),p=q(p0,c,p1,t);
+    let dx=b[0]-a[0],dy=b[1]-a[1];const l=Math.hypot(dx,dy)||1;dx/=l;dy/=l;const w=(w0+(w1-w0)*t)/2;
+    L.push([p[0]-dy*w,p[1]+dx*w]);R.push([p[0]+dy*w,p[1]-dx*w]);}
+  const d='M'+L.map(p=>p.map(v=>v.toFixed(1)).join(' ')).join('L')+'L'+R.reverse().map(p=>p.map(v=>v.toFixed(1)).join(' ')).join('L')+'Z';
+  return el('path',{d,...attrs},parent);
+}
+function leaf(g,x,y,ang,len,fill){el('path',{d:`M0 0C${len*.3} ${-len*.42} ${len*.72} ${-len*.36} ${len} 0C${len*.72} ${len*.36} ${len*.3} ${len*.42} 0 0Z`,fill,transform:`translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${ang.toFixed(1)})`},g)}
+function fruit(g,cx,cy,R,total,done,ring){
+  if(ring)el('circle',{cx,cy,r:R+4,fill:'none',stroke:'var(--fruit)','stroke-width':1.2},g);
+  if(total===1)el('circle',{cx,cy,r:R,fill:done?'none':'var(--fruit)',stroke:done?'var(--faint)':'none'},g);
+  else for(let i=0;i<total;i++){const a0=-Math.PI/2+i*2*Math.PI/total,a1=a0+2*Math.PI/total,d0=i<done;
+    const P=a=>[cx+R*Math.cos(a),cy+R*Math.sin(a)],[x0,y0]=P(a0),[x1,y1]=P(a1);
+    el('path',{d:`M${cx} ${cy}L${x0} ${y0}A${R} ${R} 0 0 1 ${x1} ${y1}Z`,fill:d0?'none':'var(--fruit)',stroke:d0?'var(--faint)':'var(--bg)','stroke-width':d0?1:1.6,'stroke-linejoin':'round'},g)}
+}
+function fruitIcon(t,d,r){const s=el('svg',{width:30,height:30,viewBox:'0 0 30 30'});fruit(s,15,15,r?10:12,t,d,r);return s.outerHTML}
+
+// ---------- data ----------
+const S=[
+ {name:'Работа',growth:.92,today:'2 из 2',rules:[['План на день из 3 пунктов',3,1],['Первый шаг для задач больше 30 мин',2,1],['Почта два раза в день',4,1]],tasks:[['Отчёт по проекту',5,3,'завтра',50],['Обновить резюме',3,0,'',40]]},
+ {name:'Сон',growth:.58,today:'1 из 3',rules:[['Телефон вне кровати в 23:30',2,0],['Без кофе после 14:00',1,1],['Отбой до полуночи',0,0]],tasks:[]},
+ {name:'Учёба',growth:.5,today:'0 из 1',rules:[['30 минут английского после ужина',2,0]],tasks:[['Курс по Rust: глава 4',6,2,'',30]]},
+ {name:'Здоровье',growth:.38,today:'в покое',dormant:1,rules:[['Зарядка 10 минут после пробуждения',2,0]],tasks:[['Записаться к врачу',4,1,'пт',30]]},
+ {name:'Проблемы',growth:.66,today:'1 из 1',rules:[['Записать проблему и один шаг',3,1],['Откладывать только на конкретное время',1,0]],tasks:[]},
+ {name:'Близкие',growth:.48,today:'1 из 1',rules:[['Созвон с родителями в воскресенье',1,1]],tasks:[['Позвонить маме',1,0,'',15]]},
+];
+const INSIGHTS=14,INS_RULES=6;
+
+// ---------- tree ----------
+const svg=document.getElementById('tree'),VB=[40,-120,920,880];
+svg.setAttribute('viewBox',VB.join(' '));
+const GY=620,TX=500;
+const gRoots=el('g',{},svg),gHalo=el('g',{id:'halo'},svg),gTrunk=el('g',{},svg),gBr=el('g',{},svg);
+// ground
+el('line',{x1:300,y1:GY,x2:700,y2:GY,stroke:'var(--line)','stroke-width':1.5,'stroke-linecap':'round'},gRoots);
+// roots = insights (thick = became a rule)
+{const r=rnd(77);for(let i=0;i<INSIGHTS;i++){const side=i%2?1:-1,k=Math.floor(i/2),f=(k+1)/7;
+  const p1=[TX+side*(40+f*170+r()*15),GY+18+Math.sin(f*Math.PI)*55+r()*12],c=[TX+side*(18+f*50),GY+10+f*14];
+  taper([TX+side*8,GY-2],c,p1,i<INS_RULES?7:4,1,{fill:i<INS_RULES?'var(--bark)':'var(--root)'},gRoots)}}
+// trunk
+const T0=[TX,GY],TC=[TX-14,440],T1=[TX+6,190];
+taper(T0,TC,T1,50,10,{fill:'var(--bark)'},gTrunk);
+taper([TX-18,GY+2],[TX-30,GY+6],[TX-44,GY+12],12,2,{fill:'var(--bark)'},gTrunk);
+taper([TX+18,GY+2],[TX+30,GY+6],[TX+46,GY+10],12,2,{fill:'var(--bark)'},gTrunk);
+
+const attach=[.30,.42,.54,.66,.78,.92];
+const branches=[];
+S.forEach((s,i)=>{
+  const r=rnd(1000+i*37),side=i%2?1:-1,t=attach[i];
+  const b0=q(T0,TC,T1,t);
+  const ang=(-14-i*10)*Math.PI/180, L=170+s.growth*190;
+  const tip=[b0[0]+side*Math.cos(ang)*L,b0[1]+Math.sin(ang)*L];
+  const mid=[(b0[0]+tip[0])/2,(b0[1]+tip[1])/2],ctrl=[mid[0]-side*8,mid[1]+26];
+  const g=el('g',{class:'branch','data-i':i},gBr);
+  const leafC=s.dormant?'var(--dormant)':null;
+  taper(b0,ctrl,tip,14*(.6+s.growth*.4),3,{fill:'var(--bark)'},g);
+  // twigs + fruits (tasks)
+  const fruits=[];
+  s.tasks.forEach((tk,j)=>{const u=.42+j*.3,p=q(b0,ctrl,tip,u),end=[p[0]+side*(8+j*6),p[1]+30];
+    taper(p,[p[0]+side*2,p[1]+14],end,3,1.2,{fill:'var(--bark)'},g);fruits.push([end,tk])});
+  // rules: twig + leaf cluster; halo = strength of the rule
+  s.rules.forEach((ru,j)=>{
+    const u=s.rules.length===1?.7:.3+.62*(j/(s.rules.length-1)),p=q(b0,ctrl,tip,u),stage=ru[1];
+    const tl=26+stage*7,ta=(-55-r()*30)*Math.PI/180;
+    const end=[p[0]+side*Math.cos(ta)*tl*.6,p[1]+Math.sin(ta)*tl];
+    el('circle',{cx:end[0],cy:end[1]-6,r:20+stage*7,fill:s.dormant?'var(--surface-2)':'var(--accent-soft)'},gHalo);
+    taper(p,[p[0]+side*4,p[1]-tl*.5],end,4,1.5,{fill:'var(--bark)'},g);
+    const n=3+stage*2,c1=leafC||'var(--accent)',c2=leafC||'var(--accent-2)';
+    for(let k=0;k<n;k++){const a=-90+(k-(n-1)/2)*(200/n)+(r()-.5)*16,len=18+stage*3+r()*9;
+      leaf(g,end[0]+(r()-.5)*8,end[1]+(r()-.5)*6,a,len,k%2?c2:c1)}
+    if(stage===4&&!s.dormant){const fx=end[0],fy=end[1]-30;for(let k=0;k<5;k++)el('ellipse',{cx:fx,cy:fy-6,rx:4,ry:7,fill:'var(--surface)',stroke:'var(--accent)','stroke-width':1.2,transform:`rotate(${k*72} ${fx} ${fy})`},g);el('circle',{cx:fx,cy:fy,r:2.8,fill:'var(--fruit)'},g)}
+    if(ru[2])el('circle',{cx:p[0],cy:p[1]+7,r:2.8,fill:'var(--accent)'},g);
+  });
+  fruits.forEach(([e,tk])=>{const R=Math.min(17,9+tk[1]*1.4);fruit(g,e[0],e[1]+R-2,R,tk[1],tk[2],!!tk[3]);
+    el('path',{d:`M${e[0]} ${e[1]-1}l0 -2`,stroke:'var(--bark)','stroke-width':1.5},g)});
+  // label
+  const lx=tip[0]+side*14,ly=tip[1]-4,anc=side>0?'start':'end';
+  txt(s.name,{x:lx,y:ly,'text-anchor':anc,fill:'var(--fg)','font-size':18,'font-weight':600,class:'lbl'},g);
+  txt(s.today,{x:lx,y:ly+19,'text-anchor':anc,fill:s.dormant?'var(--faint)':'var(--muted)','font-size':13,class:'lbl'},g);
+  // hit area
+  el('path',{d:`M${b0[0]} ${b0[1]}Q${ctrl[0]} ${ctrl[1]} ${tip[0]} ${tip[1]}`,stroke:'transparent','stroke-width':60,fill:'none'},g);
+  branches.push(g);
+});
+// crown top
+{const g=el('g',{},gBr),r=rnd(5);el('circle',{cx:T1[0],cy:T1[1]-8,r:34,fill:'var(--accent-soft)'},gHalo);for(let k=0;k<11;k++)leaf(g,T1[0]+(r()-.5)*8,T1[1]+2,-90+(k-5)*18+(r()-.5)*8,24+r()*12,k%2?'var(--accent-2)':'var(--accent)');}
+
+// ---------- interaction ----------
+const stage=document.getElementById('stage');
+let cur=VB.slice(),anim;
+function animTo(to){cancelAnimationFrame(anim);const from=cur.slice(),t0=performance.now(),D=matchMedia('(prefers-reduced-motion: reduce)').matches?1:420;
+  const step=n=>{const k=Math.min(1,(n-t0)/D),e=1-Math.pow(1-k,3);cur=from.map((v,i)=>v+(to[i]-v)*e);svg.setAttribute('viewBox',cur.join(' '));if(k<1)anim=requestAnimationFrame(step)};anim=requestAnimationFrame(step)}
+branches.forEach(g=>{g.addEventListener('mouseenter',()=>{if(!stage.classList.contains('zoomed')){svg.classList.add('dim');g.classList.add('hl')}});
+  g.addEventListener('mouseleave',()=>{if(!stage.classList.contains('zoomed')){svg.classList.remove('dim');g.classList.remove('hl')}});
+  g.addEventListener('click',()=>openBranch(+g.dataset.i))});
+const RULE_STAGE=['семя','росток','стебель','бутон','привычка'];
+function leafIcon(stage,dorm){const s=el('svg',{width:30,height:30,viewBox:'0 0 30 30'}),r=rnd(stage*9+3),n=[2,4,6,8,10][stage];
+  for(let k=0;k<n;k++)leaf(s,15,24,-90+(k-(n-1)/2)*(150/n),7+stage*1.4+r()*2,dorm?'var(--dormant)':(k%2?'var(--accent-2)':'var(--accent)'));return s.outerHTML}
+function openBranch(i){
+  const s=S[i],g=branches[i],bb=g.getBBox(),pad=150;
+  const w=bb.width+pad*2,h=bb.height+pad*2,ar=stage.clientWidth/stage.clientHeight;
+  let W=Math.max(w,h*ar),H=W/ar;W=Math.max(W,360);H=W/ar;
+  stage.classList.add('zoomed');svg.classList.add('dim');branches.forEach(b=>b.classList.toggle('hl',b===g));
+  animTo([bb.x+bb.width/2-W/2,bb.y+bb.height/2-H/2+20,W,H]);
+  document.getElementById('te').textContent='Направление';
+  document.getElementById('th').textContent=s.name;
+  document.getElementById('ts').textContent=`растёт ${Math.round(s.growth*10)} недель · сегодня ${s.today}`;
+  const pv=document.getElementById('pv-branch');
+  pv.innerHTML=`
+   <div class="stats"><div><div class="k">${s.rules.length}</div><div class="v">правила</div></div><div><div class="k">${s.tasks.length}</div><div class="v">дела</div></div><div><div class="k">${Math.round(s.growth*100)}%</div><div class="v">за 4 недели</div></div></div>
+   <div><h2>Листья <span>правила</span></h2>${s.rules.map(r=>`<div class="row">${leafIcon(r[1],s.dormant)}<div class="info"><div class="t">${r[0]}</div><div class="d">${RULE_STAGE[r[1]]}</div></div>${r[2]?'<span class="ok">сегодня ✓</span>':'<span class="no">не отмечено</span>'}</div>`).join('')}</div>
+   <div><h2>Плоды <span>дела</span></h2>${s.tasks.length?s.tasks.map(t=>`<div class="row">${fruitIcon(t[1],t[2],t[3])}<div class="info"><div class="t">${t[0]}</div><div class="d">осталось ${t[1]-t[2]} из ${t[1]} · ≈ ${t[4]} мин</div></div>${t[3]?`<span class="tag">${t[3]}</span>`:''}</div>`).join(''):'<div class="row"><div class="info"><div class="d">На этой ветке пока нет дел.</div></div></div>'}</div>
+   <div style="display:flex;gap:8px"><button class="btn">Добавить дело</button><button class="btn soft">Что-то мешает</button></div>`;
+  document.getElementById('pv-day').classList.remove('on');pv.classList.add('on');
+}
+function closeBranch(){stage.classList.remove('zoomed');svg.classList.remove('dim');branches.forEach(b=>b.classList.remove('hl'));animTo(VB);
+  document.getElementById('te').textContent='Вторник, 15 декабря';document.getElementById('th').textContent='Твоё дерево';document.getElementById('ts').textContent='растёт 9 недель · сегодня собрано 3 плода';
+  document.getElementById('pv-branch').classList.remove('on');document.getElementById('pv-day').classList.add('on')}
+document.getElementById('back').onclick=closeBranch;
+addEventListener('keydown',e=>{if(e.key==='Escape')closeBranch()});
+
+// ---------- panel ----------
+const today=[['Отчёт по проекту',5,3,'завтра','Работа · 2 шага · ≈ 50 мин'],['Позвонить маме',1,0,'','Близкие · ≈ 15 мин'],['Курс по Rust: глава 4',6,2,'','Учёба · 1 шаг · ≈ 30 мин']];
+document.getElementById('todayList').innerHTML=today.map(t=>`<div class="row">${fruitIcon(t[1],t[2],t[3])}<div class="info"><div class="t">${t[0]}</div><div class="d">${t[4]}</div></div>${t[3]?`<span class="tag">${t[3]}</span>`:''}</div>`).join('');
+const wk=[['пн',6],['вт',4],['ср',7],['чт',3],['пт',5],['сб',8],['вс',5]];
+document.getElementById('week').innerHTML=wk.map((d,i)=>`<div class="${i===1?'today':''}"><b style="height:${d[1]*6}px"></b>${d[0]}</div>`).join('');
+document.getElementById('brlist').innerHTML=S.map((s,i)=>`<div class="br" data-i="${i}"><i class="${s.dormant?'d':''}"></i><span>${s.name}</span><span class="n">${s.today}</span></div>`).join('');
+document.querySelectorAll('.br').forEach(b=>b.onclick=()=>openBranch(+b.dataset.i));
+const P=new URLSearchParams(location.search);if(P.has('b'))setTimeout(()=>openBranch(+P.get('b')),50);
+</script>
+</body>
+</html>
