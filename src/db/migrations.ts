@@ -26,6 +26,40 @@ export const MIGRATIONS: { version: number; sql: string[] }[] = [
       `CREATE INDEX oplog_field ON oplog(entity, entity_id, field, hlc)`,
     ],
   },
+  {
+    version: 2,
+    sql: [
+      // kind: inbox | self (о себе — корни) | idea. Разобранная в правило запись остаётся с kind=self/inbox,
+      // связь хранит правило (rules.source_note_id).
+      `CREATE TABLE notes (
+        id TEXT PRIMARY KEY,
+        text TEXT NOT NULL,
+        kind TEXT NOT NULL DEFAULT 'inbox',
+        created_at INTEGER NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted INTEGER NOT NULL DEFAULT 0
+      )`,
+      // status: idea | queue | experiment | habit | archive. Версии — цепочка через prev_id.
+      `CREATE TABLE rules (
+        id TEXT PRIMARY KEY,
+        sphere_id TEXT NOT NULL,
+        if_text TEXT NOT NULL DEFAULT '',
+        then_text TEXT NOT NULL,
+        why TEXT NOT NULL DEFAULT '',
+        version INTEGER NOT NULL DEFAULT 1,
+        prev_id TEXT,
+        status TEXT NOT NULL,
+        queue_pos REAL NOT NULL DEFAULT 0,
+        exp_start TEXT,
+        exp_days INTEGER NOT NULL DEFAULT 14,
+        source_note_id TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted INTEGER NOT NULL DEFAULT 0
+      )`,
+      `CREATE INDEX rules_sphere ON rules(sphere_id)`,
+    ],
+  },
 ];
 
 export async function migrate(db: Db): Promise<number> {
@@ -34,10 +68,16 @@ export async function migrate(db: Db): Promise<number> {
   let current = rows[0]?.v ?? 0;
   for (const m of MIGRATIONS) {
     if (m.version <= current) continue;
-    await db.batch([
-      ...m.sql.map((sql) => ({ sql })),
-      { sql: `INSERT INTO schema_version(version) VALUES (?)`, params: [m.version] },
-    ]);
+    try {
+      await db.batch([
+        ...m.sql.map((sql) => ({ sql })),
+        { sql: `INSERT INTO schema_version(version) VALUES (?)`, params: [m.version] },
+      ]);
+    } catch (e) {
+      // Другое окно применило ту же миграцию раньше нас (пакет атомарный — наш откатился целиком).
+      const [again] = await db.select<{ v: number | null }>(`SELECT MAX(version) AS v FROM schema_version`);
+      if ((again?.v ?? 0) < m.version) throw e;
+    }
     current = m.version;
   }
   return current;

@@ -42,7 +42,7 @@ export interface TreeIn {
 
 export interface Box { x: number; y: number; w: number; h: number }
 export interface Label { name: string; today: string; x: number; y: number; anchor: 'start' | 'end'; box: Box; dormant: boolean }
-export interface BranchOut { id: string; shapes: Shape[]; halos: Shape[]; label: Label; hit: string }
+export interface BranchOut { id: string; shapes: Shape[]; halos: Shape[]; label: Label; hit: string; /** рамка ветки с подписью — для зума */ box: Box }
 export interface TreeOut {
   viewBox: [number, number, number, number];
   ground: Shape;
@@ -85,6 +85,13 @@ class Bounds {
     this.x1 = Math.max(this.x1, x + r); this.y1 = Math.max(this.y1, y + r);
   }
   box(b: Box) { this.add(b.x, b.y); this.add(b.x + b.w, b.y + b.h); }
+  toBox(): Box { return { x: this.x0, y: this.y0, w: this.x1 - this.x0, h: this.y1 - this.y0 }; }
+}
+
+/** Пишет и в общую рамку дерева, и в рамку ветки. */
+class Tee extends Bounds {
+  constructor(private outer: Bounds) { super(); }
+  add(x: number, y: number, r = 0) { super.add(x, y, r); this.outer.add(x, y, r); }
 }
 
 /** Сужающаяся кривая Безье с переменной толщиной — ветки, ствол, корни. */
@@ -182,7 +189,9 @@ export function layoutTree(input: TreeIn): TreeOut {
     taper([TX + 16, GY + 2], [TX + 28, GY + 6], [TX + 44, GY + 10], 12, 2, 'bark', bb),
   ];
 
+  const treeBb = bb;
   const branches: BranchOut[] = input.branches.map((b, i) => {
+    const bb = new Tee(treeBb);
     const r = rng(b.id);
     const frac = n === 1 ? 0 : i / (n - 1);
     const side = i % 2 ? 1 : -1;
@@ -247,12 +256,18 @@ export function layoutTree(input: TreeIn): TreeOut {
       shapes,
       halos,
       label: { ...lbl, box: labelBox(lbl) },
+      box: bb.toBox(),
       hit: `M${f(b0[0])} ${f(b0[1])}Q${f(ctrl[0])} ${f(ctrl[1])} ${f(tip[0])} ${f(tip[1])}`,
     };
   });
 
   separateLabels(branches.map((b) => b.label));
-  for (const b of branches) bb.box(b.label.box);
+  for (const b of branches) {
+    bb.box(b.label.box);
+    const x0 = Math.min(b.box.x, b.label.box.x), y0 = Math.min(b.box.y, b.label.box.y);
+    const x1 = Math.max(b.box.x + b.box.w, b.label.box.x + b.label.box.w), y1 = Math.max(b.box.y + b.box.h, b.label.box.y + b.label.box.h);
+    b.box = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
   return { viewBox: fit(bb, 760, 640), ground, roots, trunk, branches, empty: false };
 }
 
@@ -273,6 +288,15 @@ function separateLabels(labels: Label[]): void {
     }
     if (!moved) return;
   }
+}
+
+/** Рамка для зума к ветке: ветка с полями, с пропорциями сцены. */
+export function zoomBox(b: Box, aspect: number): [number, number, number, number] {
+  const pad = 60;
+  let w = Math.max(b.w + pad * 2, 420), h = b.h + pad * 2;
+  if (w / h < aspect) w = h * aspect;
+  else h = w / aspect;
+  return [b.x + b.w / 2 - w / 2, b.y + b.h / 2 - h / 2, w, h];
 }
 
 /** Рамка по содержимому с полями; не меньше minW×minH, чтобы маленькое дерево не раздувалось. */

@@ -1,38 +1,357 @@
 import { create } from 'zustand';
-import { DEFAULT_SPHERES, openGrove, type Grove, type Sphere } from './db/grove.ts';
-import { isTauri, tauriDb } from './db/tauri.ts';
+import { dayKey } from './core/day.ts';
+import { uuidv7 } from './core/ids.ts';
+import type { Value } from './core/oplog.ts';
+import { DEFAULT_MAX_EXPERIMENTS, queueEnd, queueFront, TEMPLATES, type Status } from './core/rules.ts';
+import { connect } from './db/connect.ts';
+import type { Grove, Item, Note, Rule, Sphere } from './db/grove.ts';
+import { isTauri } from './db/tauri.ts';
+import { ru } from './i18n/ru.ts';
 
 export type Page = 'tree' | 'tasks' | 'problem' | 'inbox' | 'stats' | 'settings';
+
+export type Dialog =
+  | { kind: 'rule'; id?: string; sphereId?: string; noteId?: string }
+  | { kind: 'templates' }
+  | { kind: 'sphere' };
+
+export interface Toast {
+  id: number;
+  text: string;
+  undo?: () => Promise<void>;
+  error?: boolean;
+}
+
+export interface RuleDraft {
+  sphere_id: string;
+  if_text: string;
+  then_text: string;
+  why: string;
+}
 
 interface AppState {
   page: Page;
   status: 'loading' | 'ready' | 'error';
   error: string;
-  spheres: Sphere[];
   grove: Grove | null;
+  spheres: Sphere[];
+  rules: Rule[];
+  notes: Note[];
+  maxExp: number;
+  hotkey: string;
+  focus: string | null;
+  dialog: Dialog | null;
+  toast: Toast | null;
+
   go(page: Page): void;
+  setFocus(id: string | null): void;
+  open(d: Dialog | null): void;
+  say(text: string, undo?: () => Promise<void>): void;
   load(): Promise<void>;
+  reload(): Promise<void>;
+
+  addNote(text: string): Promise<boolean>;
+  setNoteKind(id: string, kind: Note['kind']): Promise<void>;
+  deleteNote(id: string): Promise<void>;
+
+  addSphere(name: string): Promise<string | null>;
+  renameSphere(id: string, name: string): Promise<void>;
+  moveSphere(id: string, dir: -1 | 1): Promise<void>;
+  deleteSphere(id: string): Promise<void>;
+
+  createRule(d: RuleDraft, status: Status, opts?: { demote?: string; noteId?: string }): Promise<boolean>;
+  editRule(id: string, d: RuleDraft): Promise<boolean>;
+  newVersion(id: string, d: RuleDraft): Promise<boolean>;
+  setRuleStatus(id: string, status: Status, demote?: string): Promise<boolean>;
+  moveInQueue(id: string, dir: -1 | 1): Promise<void>;
+  deleteRule(id: string): Promise<void>;
+  addTemplates(indexes: number[]): Promise<boolean>;
+
+  setMaxExp(n: number): Promise<void>;
+  setHotkey(hk: string): Promise<string | null>;
 }
 
-export const useApp = create<AppState>((set) => ({
-  page: 'tree',
-  status: 'loading',
-  error: '',
-  spheres: [],
-  grove: null,
-  go: (page) => set({ page }),
-  async load() {
-    if (!isTauri()) {
-      // Страница в обычном браузере (скриншоты, вёрстка): без базы, направления по умолчанию.
-      const spheres = DEFAULT_SPHERES.map((s, i) => ({ ...s, position: i, updated_at: '', deleted: 0 }));
-      set({ status: 'ready', spheres });
-      return;
-    }
+let toastSeq = 0;
+let loading = false;
+const today = () => dayKey(new Date());
+
+export const useApp = create<AppState>((set, get) => {
+  /** Любое действие с базой: ошибка — понятный тост, а не тишина. */
+  async function run(fn: (g: Grove) => Promise<void>): Promise<boolean> {
+    const g = get().grove;
+    if (!g) return false;
     try {
-      const grove = await openGrove(tauriDb);
-      set({ grove, spheres: await grove.spheres(), status: 'ready' });
+      await fn(g);
+      await get().reload();
+      notifyOthers();
+      return true;
     } catch (e) {
-      set({ status: 'error', error: e instanceof Error ? e.message : String(e) });
+      set({ toast: { id: ++toastSeq, text: ru.errors.save(e instanceof Error ? e.message : String(e)), error: true } });
+      return false;
     }
-  },
-}));
+  }
+
+  /** Поля статуса: эксперимент начинается сегодня, очередь — в конец. */
+  function statusFields(status: Status): Record<string, Value> {
+    if (status === 'experiment') return { status, exp_start: today() };
+    if (status === 'queue') return { status, queue_pos: queueEnd(get().rules) };
+    return { status };
+  }
+
+  function demoteItem(id: string): Item {
+    return { op: 'change', entity: 'rules', id, fields: { status: 'queue', queue_pos: queueFront(get().rules) } };
+  }
+
+  return {
+    page: 'tree',
+    status: 'loading',
+    error: '',
+    grove: null,
+    spheres: [],
+    rules: [],
+    notes: [],
+    maxExp: DEFAULT_MAX_EXPERIMENTS,
+    hotkey: 'Ctrl+Alt+Space',
+    focus: null,
+    dialog: null,
+    toast: null,
+
+    go: (page) => set({ page, focus: page === 'tree' ? get().focus : null }),
+    setFocus: (focus) => set({ focus, page: 'tree' }),
+    open: (dialog) => set({ dialog }),
+    say: (text, undo) => set({ toast: { id: ++toastSeq, text, undo } }),
+
+    async load() {
+      // StrictMode вызывает эффект дважды — открываем базу один раз.
+      if (get().grove || loading) return;
+      loading = true;
+      try {
+        const grove = await connect();
+        set({ grove });
+        await get().reload();
+        set({ status: 'ready' });
+        if (isTauri()) {
+          const { listen } = await import('@tauri-apps/api/event');
+          await listen('grove:changed', () => void get().reload());
+        }
+      } catch (e) {
+        set({ status: 'error', error: e instanceof Error ? e.message : String(e) });
+      }
+    },
+
+    async reload() {
+      const g = get().grove;
+      if (!g) return;
+      const [spheres, rules, notes, maxExp, hotkey] = await Promise.all([
+        g.spheres(),
+        g.rules(),
+        g.notes(),
+        g.getMeta('max_experiments'),
+        g.getMeta('hotkey'),
+      ]);
+      const live = new Set(spheres.map((s) => s.id));
+      set({
+        spheres,
+        // Правила удалённого направления скрыты, но не стёрты: «Отменить» вернёт их вместе с веткой.
+        rules: rules.filter((r) => live.has(r.sphere_id)),
+        notes,
+        maxExp: maxExp ? Number(maxExp) : DEFAULT_MAX_EXPERIMENTS,
+        hotkey: hotkey ?? 'Ctrl+Alt+Space',
+        focus: get().focus && live.has(get().focus!) ? get().focus : null,
+      });
+    },
+
+    async addNote(text) {
+      const t = text.trim();
+      if (!t) return false;
+      let id = '';
+      const ok = await run(async (g) => {
+        id = await g.create('notes', { text: t, kind: 'inbox', created_at: Date.now() });
+      });
+      if (ok) get().say(ru.inbox.saved, () => get().grove!.remove('notes', id).then(get().reload));
+      return ok;
+    },
+
+    async setNoteKind(id, kind) {
+      const prev = get().notes.find((n) => n.id === id)?.kind;
+      const ok = await run((g) => g.change('notes', id, { kind }));
+      if (ok && prev) get().say(ru.inbox.moved[kind], () => get().grove!.change('notes', id, { kind: prev }).then(get().reload));
+    },
+
+    async deleteNote(id) {
+      const ok = await run((g) => g.remove('notes', id));
+      if (ok) get().say(ru.inbox.deleted, () => get().grove!.change('notes', id, { deleted: 0 }).then(get().reload));
+    },
+
+    async addSphere(name) {
+      const n = name.trim();
+      if (!n) return null;
+      let id: string | null = null;
+      const pos = Math.max(-1, ...get().spheres.map((s) => s.position)) + 1;
+      await run(async (g) => {
+        id = await g.create('spheres', { name: n, position: pos });
+      });
+      return id;
+    },
+
+    async renameSphere(id, name) {
+      const n = name.trim();
+      const cur = get().spheres.find((s) => s.id === id);
+      if (!n || !cur || cur.name === n) return;
+      await run((g) => g.change('spheres', id, { name: n }));
+    },
+
+    async moveSphere(id, dir) {
+      const list = get().spheres;
+      const i = list.findIndex((s) => s.id === id), j = i + dir;
+      if (i < 0 || j < 0 || j >= list.length) return;
+      await run((g) =>
+        g.apply([
+          { op: 'change', entity: 'spheres', id: list[i].id, fields: { position: list[j].position } },
+          { op: 'change', entity: 'spheres', id: list[j].id, fields: { position: list[i].position } },
+        ]),
+      );
+    },
+
+    async deleteSphere(id) {
+      const name = get().spheres.find((s) => s.id === id)?.name ?? '';
+      const ok = await run((g) => g.remove('spheres', id));
+      if (ok) get().say(ru.spheres.deleted(name), () => get().grove!.change('spheres', id, { deleted: 0 }).then(get().reload));
+    },
+
+    async createRule(d, status, opts = {}) {
+      const id = uuidv7();
+      const items: Item[] = [
+        {
+          op: 'create',
+          entity: 'rules',
+          id,
+          fields: {
+            sphere_id: d.sphere_id,
+            if_text: d.if_text.trim(),
+            then_text: d.then_text.trim(),
+            why: d.why.trim(),
+            version: 1,
+            source_note_id: opts.noteId ?? null,
+            created_at: Date.now(),
+            ...statusFields(status),
+          },
+        },
+      ];
+      if (opts.demote) items.push(demoteItem(opts.demote));
+      // Записи из Входящих, ставшие правилом, уходят из Входящих; «о себе» остаются корнем.
+      const note = opts.noteId ? get().notes.find((n) => n.id === opts.noteId) : null;
+      if (note && note.kind === 'inbox') items.push({ op: 'change', entity: 'notes', id: note.id, fields: { kind: 'self' } });
+      const ok = await run((g) => g.apply(items));
+      if (ok && note) get().say(ru.rule.fromNoteDone);
+      return ok;
+    },
+
+    editRule(id, d) {
+      return run((g) =>
+        g.change('rules', id, { sphere_id: d.sphere_id, if_text: d.if_text.trim(), then_text: d.then_text.trim(), why: d.why.trim() }),
+      );
+    },
+
+    newVersion(id, d) {
+      const old = get().rules.find((r) => r.id === id);
+      if (!old) return Promise.resolve(false);
+      const status: Status = old.status === 'archive' ? 'queue' : old.status;
+      return run((g) =>
+        g.apply([
+          { op: 'change', entity: 'rules', id, fields: { status: 'archive' } },
+          {
+            op: 'create',
+            entity: 'rules',
+            id: uuidv7(),
+            fields: {
+              sphere_id: d.sphere_id,
+              if_text: d.if_text.trim(),
+              then_text: d.then_text.trim(),
+              why: d.why.trim(),
+              version: old.version + 1,
+              prev_id: old.id,
+              source_note_id: old.source_note_id,
+              created_at: Date.now(),
+              // Новая версия — новый эксперимент: счёт дней заново.
+              ...(status === 'queue' ? { status, queue_pos: old.queue_pos } : statusFields(status)),
+            },
+          },
+        ]),
+      );
+    },
+
+    setRuleStatus(id, status, demote) {
+      const items: Item[] = [{ op: 'change', entity: 'rules', id, fields: statusFields(status) }];
+      if (demote) items.push(demoteItem(demote));
+      return run((g) => g.apply(items));
+    },
+
+    async moveInQueue(id, dir) {
+      const q = get().rules.filter((r) => r.status === 'queue').sort((a, b) => a.queue_pos - b.queue_pos);
+      const i = q.findIndex((r) => r.id === id), j = i + dir;
+      if (i < 0 || j < 0 || j >= q.length) return;
+      // Позиции могут совпадать (вытеснение в начало) — переставляем по индексам.
+      await run((g) =>
+        g.apply([
+          { op: 'change', entity: 'rules', id: q[i].id, fields: { queue_pos: j } },
+          { op: 'change', entity: 'rules', id: q[j].id, fields: { queue_pos: i } },
+          ...q.filter((_, k) => k !== i && k !== j).map((r): Item => ({ op: 'change', entity: 'rules', id: r.id, fields: { queue_pos: q.indexOf(r) } })),
+        ]),
+      );
+    },
+
+    async deleteRule(id) {
+      const ok = await run((g) => g.remove('rules', id));
+      if (ok) get().say(ru.rules.deleted, () => get().grove!.change('rules', id, { deleted: 0 }).then(get().reload));
+    },
+
+    addTemplates(indexes) {
+      const st = get();
+      const items: Item[] = [];
+      const sphereIds = new Map(st.spheres.map((s) => [s.name, s.id]));
+      let pos = Math.max(-1, ...st.spheres.map((s) => s.position)) + 1;
+      let free = Math.max(0, st.maxExp - st.rules.filter((r) => r.status === 'experiment').length);
+      let qpos = queueEnd(st.rules);
+      for (const i of indexes) {
+        const t = TEMPLATES[i];
+        let sid = sphereIds.get(t.sphere);
+        if (!sid) {
+          sid = uuidv7();
+          sphereIds.set(t.sphere, sid);
+          items.push({ op: 'create', entity: 'spheres', id: sid, fields: { name: t.sphere, position: pos++ } });
+        }
+        const status: Record<string, Value> = free > 0 ? (free--, { status: 'experiment', exp_start: today() }) : { status: 'queue', queue_pos: qpos++ };
+        items.push({
+          op: 'create',
+          entity: 'rules',
+          id: uuidv7(),
+          fields: { sphere_id: sid, if_text: t.if_text, then_text: t.then_text, why: '', version: 1, created_at: Date.now(), ...status },
+        });
+      }
+      return run((g) => g.apply(items));
+    },
+
+    async setMaxExp(n) {
+      await run((g) => g.setMeta('max_experiments', String(n)));
+    },
+
+    async setHotkey(hk) {
+      if (!isTauri()) return ru.settings.hotkeyNoApp;
+      try {
+        const { invoke } = await import('@tauri-apps/api/core');
+        await invoke('set_hotkey', { hotkey: hk });
+      } catch (e) {
+        return String(e);
+      }
+      await run((g) => g.setMeta('hotkey', hk));
+      return null;
+    },
+  };
+});
+
+/** Окно записи и главное окно видят одну базу: сообщаем остальным окнам, что данные изменились. */
+export function notifyOthers(): void {
+  if (!isTauri()) return;
+  void import('@tauri-apps/api/event').then(({ emit }) => emit('grove:changed')).catch(() => {});
+}

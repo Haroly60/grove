@@ -13,8 +13,8 @@ const ops = (db: ReturnType<typeof nodeDb>) =>
 describe('хранилище и op-log', () => {
   it('миграции повторно не применяются', async () => {
     const db = nodeDb();
-    expect(await migrate(db)).toBe(1);
-    expect(await migrate(db)).toBe(1);
+    expect(await migrate(db)).toBe(2);
+    expect(await migrate(db)).toBe(2);
   });
 
   it('первый запуск создаёт направления по умолчанию и пишет их в op-log', async () => {
@@ -86,5 +86,47 @@ describe('хранилище и op-log', () => {
     const log = await ops(db);
     expect(log.at(-1)).toMatchObject({ value: '"Б"' });
     expect(compareHlc(log.at(-2)!.hlc, log.at(-1)!.hlc)).toBe(-1);
+  });
+});
+
+describe('apply', () => {
+  it('создание и изменение одной транзакцией, одна метка HLC', async () => {
+    const db = nodeDb();
+    const g = await openGrove(db, () => T);
+    const [s] = await g.spheres();
+    await g.apply([
+      { op: 'create', entity: 'notes', id: 'n1', fields: { text: 'мысль', kind: 'inbox', created_at: T } },
+      { op: 'change', entity: 'spheres', id: s.id, fields: { name: 'Сон и отдых' } },
+    ]);
+    const log = await db.select<{ hlc: string; entity: string }>(`SELECT hlc, entity FROM oplog WHERE entity IN ('notes') OR field = 'name' ORDER BY hlc DESC LIMIT 4`);
+    expect(new Set(log.map((o) => o.hlc)).size).toBe(1);
+    await expect(
+      g.apply([
+        { op: 'create', entity: 'notes', id: 'n2', fields: { text: 'ещё', kind: 'inbox', created_at: T } },
+        { op: 'create', entity: 'notes', id: 'n1', fields: { text: 'дубль', kind: 'inbox', created_at: T } },
+      ]),
+    ).rejects.toThrow();
+    expect((await g.notes()).map((n) => n.id)).toEqual(['n1']);
+  });
+
+  it('второе окно со своими часами не выдаёт ту же метку', async () => {
+    const db = nodeDb();
+    const a = await openGrove(db, () => T);
+    const b = await openGrove(db, () => T);
+    await a.create('notes', { text: '1', kind: 'inbox', created_at: T });
+    await b.create('notes', { text: '2', kind: 'inbox', created_at: T });
+    await a.create('notes', { text: '3', kind: 'inbox', created_at: T });
+    const hlcs = (await db.select<{ hlc: string }>(`SELECT DISTINCT hlc FROM oplog WHERE entity = 'notes'`)).length;
+    expect(hlcs).toBe(3);
+  });
+});
+
+describe('одновременное открытие (два окна, StrictMode)', () => {
+  it('миграции и направления по умолчанию не падают и не дублируются', async () => {
+    const db = nodeDb();
+    const [a, b] = await Promise.all([openGrove(db, () => T), openGrove(db, () => T)]);
+    expect((await a.spheres()).length).toBe(DEFAULT_SPHERES.length);
+    expect((await b.spheres()).length).toBe(DEFAULT_SPHERES.length);
+    expect(await db.select(`SELECT * FROM oplog`)).toHaveLength(DEFAULT_SPHERES.length * 2);
   });
 });

@@ -24,6 +24,11 @@ pub fn open(path: &Path) -> rusqlite::Result<Connection> {
     Ok(conn)
 }
 
+pub fn meta(conn: &Connection, key: &str) -> Option<String> {
+    // До первой миграции таблицы meta нет — это не ошибка.
+    conn.query_row("SELECT value FROM meta WHERE key = ?1", [key], |r| r.get(0)).ok()
+}
+
 fn to_sql(v: &Value) -> Result<Sql, String> {
     Ok(match v {
         Value::Null => Sql::Null,

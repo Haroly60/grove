@@ -17,6 +17,11 @@ export interface Op {
 /** Синхронизируемые таблицы и их поля. Только отсюда имена попадают в SQL. */
 export const ENTITIES = {
   spheres: ['name', 'position', 'deleted'],
+  notes: ['text', 'kind', 'created_at', 'deleted'],
+  rules: [
+    'sphere_id', 'if_text', 'then_text', 'why', 'version', 'prev_id', 'status',
+    'queue_pos', 'exp_start', 'exp_days', 'source_note_id', 'created_at', 'deleted',
+  ],
 } as const;
 
 export type Entity = keyof typeof ENTITIES;

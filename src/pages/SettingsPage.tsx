@@ -1,0 +1,152 @@
+import { useEffect, useState } from 'react';
+import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
+import { MAX_EXPERIMENTS_LIMIT } from '../core/rules.ts';
+import { isTauri } from '../db/tauri.ts';
+import { ru } from '../i18n/ru.ts';
+import { useApp } from '../store.ts';
+import { Act, Chip, inputCls, Quiet, SectionHead } from '../ui/kit.tsx';
+import { hotkeyLabel } from '../ui/Panel.tsx';
+
+/** Сочетание из события клавиатуры в формате Tauri: «Ctrl+Alt+Space». null — пока только модификаторы. */
+export function comboOf(e: KeyboardEvent): string | null {
+  const mods = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Super'].filter(Boolean) as string[];
+  const c = e.code;
+  let key: string | null = null;
+  if (/^Key[A-Z]$/.test(c)) key = c.slice(3);
+  else if (/^Digit\d$/.test(c)) key = c.slice(5);
+  else if (/^F\d{1,2}$/.test(c)) key = c;
+  else if (['Space', 'Enter', 'Backquote', 'Minus', 'Equal', 'Comma', 'Period', 'Slash', 'Semicolon', 'Quote', 'BracketLeft', 'BracketRight', 'Backslash'].includes(c)) key = c;
+  if (!key) return null;
+  // Без Ctrl/Alt/Super сочетание перехватит обычный набор текста.
+  if (!mods.some((m) => m !== 'Shift') && !/^F\d/.test(key)) return null;
+  return [...mods, key].join('+');
+}
+
+function SphereRow({ id, name, first, last }: { id: string; name: string; first: boolean; last: boolean }) {
+  const { renameSphere, moveSphere, deleteSphere } = useApp();
+  const [v, setV] = useState(name); // родитель меняет key при переименовании — состояние сбрасывается
+  return (
+    <li className="flex min-h-14 items-center gap-1 border-t border-line py-2 first:border-t-0">
+      <input
+        className="h-10 min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2.5 font-medium hover:border-line focus:border-accent focus:outline-none"
+        value={v}
+        aria-label={ru.spheres.add}
+        onChange={(e) => setV(e.target.value)}
+        onBlur={() => (v.trim() ? void renameSphere(id, v) : setV(name))}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur();
+          if (e.key === 'Escape') {
+            setV(name);
+            e.currentTarget.blur();
+          }
+        }}
+      />
+      <Quiet className="h-9" disabled={last} title={ru.spheres.up} aria-label={ru.spheres.up} onClick={() => void moveSphere(id, 1)}>
+        <ArrowUp size={16} strokeWidth={1.5} />
+      </Quiet>
+      <Quiet className="h-9" disabled={first} title={ru.spheres.down} aria-label={ru.spheres.down} onClick={() => void moveSphere(id, -1)}>
+        <ArrowDown size={16} strokeWidth={1.5} />
+      </Quiet>
+      <Quiet className="h-9" title={ru.spheres.delete} aria-label={ru.spheres.delete} onClick={() => void deleteSphere(id)}>
+        <Trash2 size={16} strokeWidth={1.5} />
+      </Quiet>
+    </li>
+  );
+}
+
+function Hotkey() {
+  const { hotkey, setHotkey } = useApp();
+  const [listening, setListening] = useState(false);
+  const [err, setErr] = useState('');
+  const [plat, setPlat] = useState<{ os: string; wayland: boolean; exe: string } | null>(null);
+  useEffect(() => {
+    if (!isTauri()) return;
+    void import('@tauri-apps/api/core').then(({ invoke }) => invoke<{ os: string; wayland: boolean; exe: string }>('platform')).then(setPlat);
+  }, []);
+  useEffect(() => {
+    if (!listening) return;
+    const onKey = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === 'Escape') return setListening(false);
+      const c = comboOf(e);
+      if (!c) return;
+      setListening(false);
+      void setHotkey(c).then((er) => setErr(er ?? ''));
+    };
+    addEventListener('keydown', onKey, true);
+    return () => removeEventListener('keydown', onKey, true);
+  }, [listening, setHotkey]);
+
+  return (
+    <section>
+      <SectionHead title={ru.settings.hotkey} />
+      <div className="flex min-h-14 items-center gap-4">
+        <kbd className="rounded-md border border-line px-2 py-0.5 font-sans text-sm">{listening ? ru.settings.press : hotkeyLabel(hotkey)}</kbd>
+        {listening ? (
+          <Quiet onClick={() => setListening(false)}>{ru.settings.cancel}</Quiet>
+        ) : (
+          <Act onClick={() => setListening(true)}>{ru.settings.change}</Act>
+        )}
+      </div>
+      {err && <p className="text-sm text-danger">{err}</p>}
+      <p className="text-sm text-muted">{ru.settings.hotkeyHint}</p>
+      {plat?.wayland && (
+        <div className="mt-3 text-sm text-muted">
+          {ru.settings.wayland}
+          <code className="mt-2 block rounded-lg bg-surface-2 px-3 py-2 break-all text-fg select-all">{plat.exe} --capture</code>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function SettingsPage() {
+  const { spheres, maxExp, setMaxExp, addSphere, open } = useApp();
+  const [name, setName] = useState('');
+  // В списке сверху — верхние ветки: так порядок совпадает с деревом.
+  const list = [...spheres].reverse();
+  return (
+    <main className="min-w-0 overflow-y-auto px-8 pt-7 pb-10">
+      <div className="mx-auto flex max-w-[640px] flex-col gap-10">
+        <h1 className="text-2xl font-semibold tracking-[-0.01em]">{ru.settings.title}</h1>
+
+        <section>
+          <SectionHead title={ru.settings.spheres} />
+          <p className="mb-2 text-sm text-muted">{ru.settings.spheresHint}</p>
+          <ul>
+            {list.map((s, i) => (
+              <SphereRow key={s.id + s.name} id={s.id} name={s.name} first={i === list.length - 1} last={i === 0} />
+            ))}
+          </ul>
+          <form
+            className="mt-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void addSphere(name).then((id) => id && setName(''));
+            }}
+          >
+            <input className={inputCls} value={name} placeholder={`${ru.spheres.add}: ${ru.spheres.addPlaceholder.toLowerCase()}`} onChange={(e) => setName(e.target.value)} />
+          </form>
+          <Act className="mt-3 text-sm" onClick={() => open({ kind: 'templates' })}>
+            {ru.settings.templates}
+          </Act>
+        </section>
+
+        <section>
+          <SectionHead title={ru.settings.experiments} />
+          <div className="flex gap-2 py-2">
+            {Array.from({ length: MAX_EXPERIMENTS_LIMIT - 2 }, (_, i) => i + 3).map((n) => (
+              <Chip key={n} on={maxExp === n} onClick={() => void setMaxExp(n)}>
+                {n}
+              </Chip>
+            ))}
+          </div>
+          <p className="text-sm text-muted">{ru.settings.experimentsHint}</p>
+        </section>
+
+        <Hotkey />
+      </div>
+    </main>
+  );
+}

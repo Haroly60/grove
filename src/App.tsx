@@ -1,9 +1,14 @@
 import { useEffect } from 'react';
 import { ru } from './i18n/ru.ts';
+import { InboxPage } from './pages/InboxPage.tsx';
+import { SettingsPage } from './pages/SettingsPage.tsx';
 import { Stub } from './pages/Stub.tsx';
 import { TreePage } from './pages/TreePage.tsx';
 import { useApp } from './store.ts';
+import { Dialogs } from './ui/Dialogs.tsx';
+import { ToastHost } from './ui/kit.tsx';
 import { Nav } from './ui/Nav.tsx';
+import { Panel } from './ui/Panel.tsx';
 
 export function App() {
   const { page, status, error, load } = useApp();
@@ -15,13 +20,24 @@ export function App() {
   if (status === 'error') main = <Stub title={ru.app} text={ru.errors.db(error)} />;
   else if (status === 'loading') main = <main />;
   else if (page === 'tree') main = <TreePage />;
-  else main = <Stub title={page === 'settings' ? ru.nav.settings : ru.nav[page]} text={ru.stub[page]} />;
+  else if (page === 'inbox') main = <InboxPage />;
+  else if (page === 'settings') main = <SettingsPage />;
+  else main = <Stub title={ru.nav[page]} text={ru.stub[page]} />;
+  const panel = status === 'ready' && page === 'tree';
 
   return (
-    // Правая панель «Сегодня» появится вместе с содержимым (M1+): пустая колонка — ошибка вёрстки.
-    <div className="grid h-full grid-cols-[220px_minmax(0,1fr)] max-[900px]:grid-cols-[64px_minmax(0,1fr)]">
-      <Nav />
+    <div
+      className={`grid h-full ${
+        panel
+          ? 'grid-cols-[220px_minmax(0,1fr)_380px] max-[1100px]:grid-cols-[64px_minmax(0,1fr)_340px]'
+          : 'grid-cols-[220px_minmax(0,1fr)] max-[900px]:grid-cols-[64px_minmax(0,1fr)]'
+      }`}
+    >
+      <Nav compact={panel} />
       {main}
+      {panel && <Panel />}
+      <Dialogs />
+      <ToastHost />
     </div>
   );
 }
