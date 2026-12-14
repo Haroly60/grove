@@ -1,4 +1,5 @@
 mod db;
+mod syncfs;
 
 use serde::Serialize;
 use std::sync::Mutex;
@@ -175,7 +176,7 @@ pub fn run() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![db::db_select, db::db_batch, set_hotkey, hide_capture, platform])
+        .invoke_handler(tauri::generate_handler![db::db_select, db::db_batch, set_hotkey, hide_capture, platform, syncfs::sync_list, syncfs::sync_read_from, syncfs::sync_append, syncfs::sync_check])
         .run(tauri::generate_context!())
         .expect("не удалось запустить Grove");
 }

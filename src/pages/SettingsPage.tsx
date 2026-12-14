@@ -4,7 +4,8 @@ import { MAX_EXPERIMENTS_LIMIT } from '../core/rules.ts';
 import { isTauri } from '../db/tauri.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp } from '../store.ts';
-import { Act, Chip, inputCls, Quiet, SectionHead } from '../ui/kit.tsx';
+import { Act, Chip, inputCls, Primary, Quiet, SectionHead } from '../ui/kit.tsx';
+import { agoText } from '../core/sync.ts';
 import { hotkeyLabel } from '../ui/Panel.tsx';
 
 /** Сочетание из события клавиатуры в формате Tauri: «Ctrl+Alt+Space». null — пока только модификаторы. */
@@ -97,6 +98,66 @@ function Hotkey() {
           <code className="mt-2 block rounded-lg bg-surface-2 px-3 py-2 break-all text-fg select-all">{plat.exe} --capture</code>
         </div>
       )}
+    </section>
+  );
+}
+
+function SyncSection() {
+  const { grove, syncDir, syncLast, syncError, setSyncDir, syncNow } = useApp();
+  const [path, setPath] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  const run = async (f: () => Promise<unknown>) => {
+    setBusy(true);
+    await f();
+    setBusy(false);
+    setNow(Date.now());
+  };
+  const ago = agoText(syncLast, now);
+  return (
+    <section>
+      <SectionHead title={ru.sync.title} />
+      <p className="mb-3 text-sm text-muted">{ru.sync.hint}</p>
+      {syncDir ? (
+        <>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <code className="min-w-0 rounded-md border border-line px-2 py-1 text-sm break-all">{syncDir}</code>
+            <Act disabled={busy} onClick={() => void run(syncNow)}>
+              {ru.sync.now}
+            </Act>
+            <Act className="text-muted hover:text-fg" disabled={busy} onClick={() => void run(() => setSyncDir(null))}>
+              {ru.sync.off}
+            </Act>
+          </div>
+          <p className="mt-2 text-sm text-muted">
+            {busy ? '…' : ago ? ru.sync.last(ago) : ru.sync.never}
+          </p>
+          {syncError && !busy && (
+            <p className={`mt-1 text-sm ${syncError === ru.sync.noApp ? 'text-muted' : 'text-danger'}`}>{syncError === ru.sync.noApp ? ru.sync.noApp : ru.sync.error(syncError)}</p>
+          )}
+        </>
+      ) : (
+        <>
+          <form
+            className="flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (path.trim()) void run(async () => (await setSyncDir(path), await syncNow()));
+            }}
+          >
+            <input className={`${inputCls} !w-auto min-w-0 flex-1`} value={path} placeholder={ru.sync.placeholder} onChange={(e) => setPath(e.target.value)} aria-label={ru.sync.title} />
+            <Primary type="submit" disabled={!path.trim() || busy}>
+              {ru.sync.connect}
+            </Primary>
+          </form>
+          <p className="mt-2 text-sm text-muted">{ru.sync.off_hint}</p>
+        </>
+      )}
+      {grove && <p className="mt-2 text-sm text-faint">{ru.sync.device(grove.device)}</p>}
     </section>
   );
 }
@@ -263,6 +324,7 @@ export function SettingsPage() {
         <Hotkey />
         <Reminders />
         <ReviewDaySection />
+        <SyncSection />
         <CapacitySection />
       </div>
     </main>

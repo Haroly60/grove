@@ -13,6 +13,7 @@ import { ToastHost } from './ui/kit.tsx';
 import { Nav } from './ui/Nav.tsx';
 import { Panel } from './ui/Panel.tsx';
 import { useReminders } from './ui/useReminders.ts';
+import { useSync } from './ui/useSync.ts';
 
 export function App() {
   const { page, status, error, load } = useApp();
@@ -20,6 +21,7 @@ export function App() {
     void load();
   }, [load]);
   useReminders();
+  useSync();
 
   let main;
   if (status === 'error') main = <Stub title={ru.app} text={ru.errors.db(error)} />;

@@ -115,6 +115,8 @@ export type Item = { op: 'create' | 'change'; entity: Entity; id: string; fields
 
 export interface Grove {
   device: string;
+  /** сама база — для синхронизации (src/db/sync.ts) */
+  db: Db;
   create(entity: Entity, fields: Record<string, Value>, id?: string): Promise<string>;
   change(entity: Entity, id: string, fields: Record<string, Value>): Promise<void>;
   remove(entity: Entity, id: string): Promise<void>;
@@ -198,6 +200,7 @@ export async function openGrove(db: Db, clock: () => number = Date.now): Promise
 
   const g: Grove = {
     device,
+    db,
     async create(entity, fields, id = uuidv7(clock())) {
       checkFields(entity, fields);
       await write(entity, id, fields, insertRow(entity, id, fields));

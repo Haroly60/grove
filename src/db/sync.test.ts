@@ -1,0 +1,148 @@
+// Сценарии синхронизации SPEC §12 на двух настоящих базах SQLite и общей временной папке.
+import { appendFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, truncateSync, writeFileSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { parseHlc } from '../core/hlc.ts';
+import { openGrove, type Grove } from './grove.ts';
+import { nodeDb } from './node-sqlite.ts';
+import { nodeSyncFs } from './node-syncfs.ts';
+import { syncOnce } from './sync.ts';
+
+const DAY = 86_400_000;
+let root: string;
+beforeEach(() => (root = mkdtempSync(join(tmpdir(), 'grove-sync-'))));
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+/** Устройство со своими часами (их можно сдвигать) и своей базой. */
+async function device(start: number) {
+  const d = { now: start, db: nodeDb(), g: null as unknown as Grove };
+  d.g = await openGrove(d.db, () => d.now);
+  return d;
+}
+type Dev = Awaited<ReturnType<typeof device>>;
+const sync = (d: Dev) => syncOnce(d.db, nodeSyncFs, root, d.now);
+const rule = async (d: Dev, id: string) => (await d.g.rules()).find((r) => r.id === id) ?? null;
+const T = Date.UTC(2026, 11, 1, 12);
+
+async function sharedRule(pc: Dev, laptop: Dev) {
+  const sid = (await pc.g.spheres())[0].id;
+  const id = await pc.g.create('rules', { sphere_id: sid, if_text: '23:30', then_text: 'телефон на зарядку', why: '', version: 1, status: 'experiment', created_at: pc.now, exp_start: '2026-12-01' });
+  await sync(pc);
+  await sync(laptop);
+  expect(await rule(laptop, id)).toMatchObject({ then_text: 'телефон на зарядку' });
+  return id;
+}
+
+describe('синхронизация через папку (SPEC §12)', () => {
+  it('1. правка разных полей офлайн на двух устройствах → оба изменения', async () => {
+    const pc = await device(T), laptop = await device(T + 5);
+    const id = await sharedRule(pc, laptop);
+    pc.now += 60_000;
+    laptop.now += 60_000;
+    await pc.g.change('rules', id, { if_text: '23:00' });
+    await laptop.g.change('rules', id, { why: 'высыпаться' });
+    for (const d of [pc, laptop, pc]) await sync(d);
+    for (const d of [pc, laptop]) expect(await rule(d, id)).toMatchObject({ if_text: '23:00', why: 'высыпаться' });
+  });
+
+  it('2. одно поле на обоих → более поздний HLC, на обоих одинаково', async () => {
+    const pc = await device(T), laptop = await device(T);
+    const id = await sharedRule(pc, laptop);
+    pc.now += 60_000;
+    laptop.now += 120_000; // правка на ноутбуке позже
+    await pc.g.change('rules', id, { then_text: 'с ПК' });
+    await laptop.g.change('rules', id, { then_text: 'с ноутбука' });
+    for (const d of [laptop, pc, laptop]) await sync(d);
+    for (const d of [pc, laptop]) expect((await rule(d, id))!.then_text).toBe('с ноутбука');
+  });
+
+  it('3. удаление на одном, более ранняя правка на другом → удалено', async () => {
+    const pc = await device(T), laptop = await device(T);
+    const id = await sharedRule(pc, laptop);
+    laptop.now += 30_000;
+    await laptop.g.change('rules', id, { then_text: 'правка' });
+    pc.now += 60_000;
+    await pc.g.remove('rules', id);
+    for (const d of [pc, laptop, pc]) await sync(d);
+    for (const d of [pc, laptop]) expect(await rule(d, id)).toBeNull();
+  });
+
+  it('4. ноутбук месяц не включался → догоняет все месяцы', async () => {
+    const pc = await device(T), laptop = await device(T);
+    await sync(laptop);
+    const sid = (await pc.g.spheres())[0].id;
+    const ids: string[] = [];
+    for (const m of [0, 1, 2]) {
+      pc.now = T + m * 31 * DAY;
+      ids.push(await pc.g.create('notes', { text: `месяц ${m}`, kind: 'inbox', created_at: pc.now }));
+      await sync(pc);
+    }
+    await pc.g.create('rules', { sphere_id: sid, if_text: '', then_text: 'x', why: '', version: 1, status: 'idea', created_at: pc.now });
+    await sync(pc);
+    expect(readdirSync(join(root, 'grove', 'ops', pc.g.device)).sort()).toEqual(['2026-12.jsonl', '2027-01.jsonl', '2027-02.jsonl']);
+    laptop.now = T + 95 * DAY;
+    await sync(laptop);
+    expect((await laptop.g.notes()).map((n) => n.text).sort()).toEqual(['месяц 0', 'месяц 1', 'месяц 2']);
+    expect((await laptop.g.rules()).map((r) => r.then_text)).toEqual(['x']);
+  });
+
+  it('5. файл обрезан на середине строки → неполная строка пропускается и читается позже', async () => {
+    const pc = await device(T), laptop = await device(T);
+    await sync(pc);
+    await sync(laptop);
+    pc.now += 1000;
+    await pc.g.create('notes', { text: 'первая', kind: 'inbox', created_at: pc.now });
+    pc.now += 1000;
+    await pc.g.create('notes', { text: 'вторая — «докачивается»', kind: 'inbox', created_at: pc.now });
+    await sync(pc);
+    const file = join(root, 'grove', 'ops', pc.g.device, '2026-12.jsonl');
+    const full = readFileSync(file);
+    // Syncthing ещё качает: файл оборван внутри последней строки (посреди многобайтной буквы).
+    const cut = full.lastIndexOf(Buffer.from('докачивается')) + 3;
+    truncateSync(file, cut);
+    await sync(laptop);
+    expect((await laptop.g.notes()).map((n) => n.text)).toEqual(['первая']);
+    // Докачалось.
+    writeFileSync(file, full);
+    await sync(laptop);
+    expect((await laptop.g.notes()).map((n) => n.text).sort()).toEqual(['вторая — «докачивается»', 'первая']);
+    // Мусорная строка (повреждение) пропускается, следующая читается.
+    appendFileSync(file, '{"op_id": oops\n');
+    pc.now += 1000;
+    await pc.g.create('notes', { text: 'третья', kind: 'inbox', created_at: pc.now });
+    await sync(pc);
+    const r = await sync(laptop);
+    expect(r.bad).toBe(1);
+    expect((await laptop.g.notes()).map((n) => n.text)).toContain('третья');
+  });
+
+  it('6. часы ноутбука отстают на 10 мин → HLC сохраняет причинность', async () => {
+    const pc = await device(T), laptop = await device(T - 10 * 60_000);
+    const id = await sharedRule(pc, laptop);
+    // ПК правит, ноутбук видит правку и отвечает своей — по его часам «раньше», но после по смыслу.
+    pc.now += 1000;
+    await pc.g.change('rules', id, { then_text: 'версия ПК' });
+    await sync(pc);
+    await sync(laptop);
+    expect((await rule(laptop, id))!.then_text).toBe('версия ПК');
+    laptop.now += 1000;
+    await laptop.g.change('rules', id, { then_text: 'ответ ноутбука' });
+    await sync(laptop);
+    await sync(pc);
+    for (const d of [pc, laptop]) expect((await rule(d, id))!.then_text).toBe('ответ ноутбука');
+    const [last] = await laptop.db.select<{ hlc: string }>(`SELECT hlc FROM oplog WHERE device = ? ORDER BY hlc DESC LIMIT 1`, [laptop.g.device]);
+    expect(parseHlc(last.hlc).wall).toBeGreaterThan(laptop.now); // часы догнали метку ПК
+  });
+
+  it('каждое устройство пишет только свои файлы; повторная синхронизация ничего не дублирует', async () => {
+    const pc = await device(T), laptop = await device(T);
+    for (const d of [pc, laptop, pc, laptop]) await sync(d);
+    expect(readdirSync(join(root, 'grove', 'ops')).sort()).toEqual([laptop.g.device, pc.g.device].sort());
+    const size = statSync(join(root, 'grove', 'ops', pc.g.device, '2026-12.jsonl')).size;
+    const again = await sync(pc);
+    expect(again).toMatchObject({ sent: 0, received: 0 });
+    expect(statSync(join(root, 'grove', 'ops', pc.g.device, '2026-12.jsonl')).size).toBe(size);
+    expect(readdirSync(root)).toEqual(['grove']); // база в папке синхронизации не лежит
+  });
+});

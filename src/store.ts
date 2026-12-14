@@ -55,6 +55,10 @@ interface AppState {
   /** записи, о которых сказали «Это новое» — им не показываем «похоже» */
   markedNew: string[];
   /** день недели обзора (0 — воскресенье) и день, за который обзор сделан */
+  /** папка синхронизации (§8), время последнего прохода и ошибка последнего прохода */
+  syncDir: string | null;
+  syncLast: number | null;
+  syncError: string | null;
   reviewDay: number;
   reviewDone: string | null;
   /** проблема, отложенная «на завтра утро» */
@@ -110,6 +114,8 @@ interface AppState {
   setBedtime(t: string): Promise<void>;
   markNew(noteId: string): Promise<void>;
   setReviewDay(d: number): Promise<void>;
+  setSyncDir(dir: string | null): Promise<void>;
+  syncNow(): Promise<boolean>;
   finishReview(day: string): Promise<void>;
   setMaxExp(n: number): Promise<void>;
   setHotkey(hk: string): Promise<string | null>;
@@ -126,6 +132,7 @@ export interface TaskDraft {
 }
 
 let toastSeq = 0;
+let syncing = false;
 let loading = false;
 const today = () => dayKey(new Date());
 
@@ -173,6 +180,9 @@ export const useApp = create<AppState>((set, get) => {
     applications: [],
     bedtime: '23:30',
     markedNew: [],
+    syncDir: null,
+    syncLast: null,
+    syncError: null,
     reviewDay: REVIEW_DEFAULT_DAY,
     reviewDone: null,
     problemLater: null,
@@ -224,7 +234,7 @@ export const useApp = create<AppState>((set, get) => {
         g.getMeta('reminders'),
       ]);
       const [df, tasks, slices, capacity] = await Promise.all([g.getMeta('day_focus'), g.tasks(), g.slices(), g.getMeta('capacity')]);
-      const [problems, options, applications, bedtime, later, markedNew, reviewDay, reviewDone] = await Promise.all([g.problems(), g.options(), g.applications(), g.getMeta('bedtime'), g.getMeta('problem_later'), g.getMeta('marked_new'), g.getMeta('review_day'), g.getMeta('review_done')]);
+      const [problems, options, applications, bedtime, later, markedNew, reviewDay, reviewDone, syncDir, syncLast] = await Promise.all([g.problems(), g.options(), g.applications(), g.getMeta('bedtime'), g.getMeta('problem_later'), g.getMeta('marked_new'), g.getMeta('review_day'), g.getMeta('review_done'), g.getMeta('sync_dir'), g.getMeta('sync_last')]);
       const live = new Set(spheres.map((s) => s.id));
       const liveTasks = tasks.filter((t) => live.has(t.sphere_id));
       const taskIds = new Set(liveTasks.map((t) => t.id));
@@ -239,6 +249,8 @@ export const useApp = create<AppState>((set, get) => {
         markedNew: markedNew ? JSON.parse(markedNew) : [],
         reviewDay: reviewDay ? Number(reviewDay) : REVIEW_DEFAULT_DAY,
         reviewDone,
+        syncDir: syncDir || null,
+        syncLast: syncLast ? Number(syncLast) : null,
         problemLater: later ? JSON.parse(later) : null,
         spheres,
         // Правила удалённого направления скрыты, но не стёрты: «Отменить» вернёт их вместе с веткой.
@@ -520,6 +532,39 @@ export const useApp = create<AppState>((set, get) => {
     async markNew(noteId) {
       const next = [...get().markedNew, noteId].slice(-500);
       await run((g) => g.setMeta('marked_new', JSON.stringify(next)));
+    },
+
+    async setSyncDir(dir) {
+      const g = get().grove;
+      if (!g) return;
+      const v = dir?.trim() || '';
+      await g.setMeta('sync_dir', v);
+      // Другая папка — читаем её с начала.
+      await g.setMeta('sync_cursors', '{}');
+      await g.setMeta('sync_sent', '');
+      set({ syncDir: v || null, syncError: null });
+    },
+
+    async syncNow() {
+      const { grove: g, syncDir: dir } = get();
+      if (!g || !dir || syncing) return false;
+      if (!isTauri()) {
+        set({ syncError: ru.sync.noApp });
+        return false;
+      }
+      syncing = true;
+      try {
+        const [{ syncOnce }, { tauriSyncFs }] = await Promise.all([import('./db/sync.ts'), import('./db/tauri-syncfs.ts')]);
+        const r = await syncOnce(g.db, tauriSyncFs, dir);
+        set({ syncLast: Date.now(), syncError: null });
+        if (r.received) await get().reload();
+        return true;
+      } catch (e) {
+        set({ syncError: e instanceof Error ? e.message : String(e) });
+        return false;
+      } finally {
+        syncing = false;
+      }
     },
 
     async setReviewDay(d) {
