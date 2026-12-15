@@ -57,3 +57,16 @@ describe('plant', () => {
     expect(bush(4, 99, 7).length).toBe(bush(4, 6, 7).length); // видно до 6 плодов
   });
 });
+
+it('ива: пряди не шире кроны', () => {
+  const willow = SPECIES.find((s) => s.shape === 'weeping')!;
+  for (let st = 3; st <= STAGES; st++)
+    for (let l = 0; l <= MAX_LUSH; l++) {
+      const all = tree(willow, st, l, 9);
+      const strands = all.slice(2, 11); // ствол — 2 грани, потом 9 прядей
+      const crown = bounds(all.slice(11));
+      const b = bounds(strands);
+      expect(b.x0).toBeGreaterThanOrEqual(crown.x0);
+      expect(b.x1).toBeLessThanOrEqual(crown.x1);
+    }
+});

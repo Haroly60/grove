@@ -225,12 +225,16 @@ export function tree(sp: Species, stage: number, lush: number, seed: number): Po
       out.push(...trunk(0, -H * 0.6, tw, sp.bark));
       const cy = -H * 0.66, rx = W * 0.52 * k, ry = H * 0.28 * k;
       const r = rng(seed + 5);
-      // свисающие пряди — под кроной
+      // свисающие пряди: начинаются внутри кроны (верх прячется под ней), выходят снизу,
+      // не шире кроны — иначе крайние торчат вбок
       const strands = 9;
       for (let i = 0; i < strands; i++) {
-        const x = -rx * 0.92 + (i / (strands - 1)) * rx * 1.84;
-        const len = H * (0.32 + r() * 0.16) * (1 - Math.abs(x / rx) * 0.3);
-        out.push({ pts: [[x - 6 * g, cy + ry * 0.2], [x + 6 * g, cy + ry * 0.2], [x + (x > 0 ? 4 : -4) * g, cy + ry * 0.2 + len]], fill: shade(sp.crown, -0.12 + (r() - 0.5) * 0.12) });
+        const u = -0.8 + (i / (strands - 1)) * 1.6; // доля полуширины кроны
+        const x = u * rx;
+        const top = cy + ry * 0.75 * Math.sqrt(1 - u * u);
+        const len = H * (0.2 + r() * 0.1) * (1 - Math.abs(u) * 0.45);
+        const tip = x - u * 3 * g; // кончик чуть к середине
+        out.push({ pts: [[x - 5 * g, top], [x + 5 * g, top], [tip, top + ry * 0.25 + len]], fill: shade(sp.crown, -0.12 + (r() - 0.5) * 0.12) });
       }
       out.push(...blob(0, cy, rx, ry, sp.crown, seed));
       out.push(...adorn(sp, lush, 0, cy, rx, ry, seed));
