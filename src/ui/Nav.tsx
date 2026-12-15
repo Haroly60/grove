@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Apple, ChartColumn, Inbox, Lightbulb, Settings, TreeDeciduous, type LucideIcon } from 'lucide-react';
+import { Apple, ChartColumn, CircleHelp, Inbox, Lightbulb, Settings, TreeDeciduous, type LucideIcon } from 'lucide-react';
 import { sphereStates } from '../core/garden.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp, type Page } from '../store.ts';
@@ -78,6 +78,7 @@ export function Nav({ compact }: { compact: boolean }) {
         })}
       </div>
       <div className="flex-1" />
+      <Item page="help" Icon={CircleHelp} label={ru.nav.help} n={n} />
       <Item page="settings" Icon={Settings} label={ru.nav.settings} n={n} />
     </nav>
   );

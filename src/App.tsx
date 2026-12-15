@@ -7,6 +7,7 @@ import { TasksPage } from './pages/TasksPage.tsx';
 import { ProblemsPage } from './pages/ProblemsPage.tsx';
 import { StatsPage } from './pages/StatsPage.tsx';
 import { TreePage } from './pages/TreePage.tsx';
+import { HelpPage } from './pages/HelpPage.tsx';
 import { useApp } from './store.ts';
 import { Dialogs } from './ui/Dialogs.tsx';
 import { ToastHost } from './ui/kit.tsx';
@@ -33,6 +34,7 @@ export function App() {
   else if (page === 'tasks') main = <TasksPage />;
   else if (page === 'problem') main = <ProblemsPage />;
   else if (page === 'stats') main = <StatsPage />;
+  else if (page === 'help') main = <HelpPage />;
   else main = <SettingsPage />;
   const panel = status === 'ready' && page === 'tree';
 

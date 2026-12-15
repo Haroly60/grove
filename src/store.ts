@@ -14,7 +14,7 @@ import { DEFAULT_REMINDERS, type ReminderSettings } from './core/reminders.ts';
 import { isTauri } from './db/tauri.ts';
 import { ru } from './i18n/ru.ts';
 
-export type Page = 'tree' | 'tasks' | 'problem' | 'inbox' | 'stats' | 'settings';
+export type Page = 'tree' | 'tasks' | 'problem' | 'inbox' | 'stats' | 'settings' | 'help';
 
 export type Dialog =
   | { kind: 'rule'; id?: string; sphereId?: string; noteId?: string }

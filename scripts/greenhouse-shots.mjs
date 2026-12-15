@@ -85,6 +85,8 @@ await shot('review-market', 1280, 800, async (p) => {
   await p.getByRole('button', { name: 'Обзор недели', exact: true }).click();
 });
 await shot('shelf-sleep-market', 1280, 800, (p) => p.locator('svg text', { hasText: 'Сон' }).first().click());
+await shot('help', 1280, 800, (p) => p.locator('nav').getByRole('button', { name: 'Как это работает' }).click());
+await shot('help-900', 900, 1600, (p) => p.locator('nav').getByRole('button', { name: 'Как это работает' }).click());
 await shot('goals-list', 1280, 800, (p) => p.locator('nav').getByRole('button', { name: 'Цели' }).click());
 await browser.close();
 await server.close();
