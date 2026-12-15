@@ -93,7 +93,7 @@ M0 🟡: Ubuntu ✅; CI: check ✅, build ubuntu ✅, build windows — шёл �
 - Диалог дела: сначала «Личный дедлайн», потом «Общий дедлайн» (владелец). Даты — своё поле `DateField` (kit.tsx) «дд.мм.гггг», разбор `parseDayInput` (day.ts: «20.12», «20.12.26», без года — ближайшая впереди), ошибка под полем на blur. Нативного календаря больше нет (на Linux он был мм/дд).
 
 ### Установка на эту машину (Ubuntu/niri)
-- `scripts/install-local.sh` — без sudo: `npx tauri build --no-bundle` → `~/.local/opt/grove/grove` (+ ссылка `~/.local/bin/grove`), иконки в `~/.local/share/icons/hicolor` (32…512 + svg), ярлык `~/.local/share/applications/grove.desktop` (Icon=grove, StartupWMClass=grove — app id окна в niri, действие «Новая запись» = `--capture`). `--no-build` — взять готовый release, `--uninstall` — убрать (данные остаются). После обновления кода — запустить скрипт снова.
+- `scripts/install-local.sh` — без sudo: `npx tauri build --no-bundle` → `~/.local/opt/grove/grove` (+ ссылка `~/.local/bin/grove`), иконки в `~/.local/share/icons/hicolor` (32…512 + svg), ярлык `~/.local/share/applications/grove.desktop` (Icon=grove, StartupWMClass=grove — app id окна в niri, действие «Новая запись» = `--capture`). `--no-build` — взять готовый release, `--uninstall` — убрать (данные остаются). После обновления кода — запустить скрипт снова. Запущенный (в трее) Grove остаётся старой версией, пока не «Выйти» в трее — скрипт предупреждает.
 - Установлено 2026-12-15; иконка находится через тему GTK. Меню DMS глазами не смотрел.
 
 ## Проверено как пользователь (2026-12-15)

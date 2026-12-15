@@ -69,3 +69,8 @@ chmod 644 "$APPS/grove.desktop"
 command -v desktop-file-validate >/dev/null && desktop-file-validate "$APPS/grove.desktop"
 refresh
 echo "Готово: Grove в меню приложений ($APPS/grove.desktop), запуск из терминала — grove"
+# Запущенный Grove (в т.ч. свёрнутый в трей) продолжает старую версию, а запуск из меню
+# только показывает его окно — новая видна после «Выйти» в трее.
+if pgrep -f "^$OPT/grove" >/dev/null; then
+  echo "Внимание: Grove уже запущен (старая версия). Выйдите через трей → «Выйти» и запустите снова."
+fi
