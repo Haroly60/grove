@@ -1,10 +1,12 @@
 import { useEffect, useMemo } from 'react';
 import { dayOf } from '../core/day.ts';
 import { gardenTree } from '../core/garden.ts';
+import { greenhouse } from '../core/greenhouse.ts';
 import { layoutTree } from '../core/tree.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp } from '../store.ts';
 import { Act, Quiet } from '../ui/kit.tsx';
+import { Greenhouse, type Fit } from '../ui/Greenhouse.tsx';
 import { Tree } from '../ui/Tree.tsx';
 import { useToday } from '../ui/useToday.ts';
 
@@ -22,6 +24,9 @@ export function TreePage() {
   const input = useMemo(() => gardenTree(spheres, rules, notes, checks, today, tasks, slices), [spheres, rules, notes, checks, today, tasks, slices]);
   const tree = useMemo(() => layoutTree(input), [input]);
   const sphere = focus ? spheres.find((s) => s.id === focus) : undefined;
+  // Прототип M10: ?gh=all|big — теплица вместо дерева (выбор раскладки владельцем).
+  const gh = new URLSearchParams(location.search).get('gh') as Fit | null;
+  const shelves = useMemo(() => greenhouse(spheres, tasks, slices, rules, checks, today), [spheres, tasks, slices, rules, checks, today]);
 
   useEffect(() => {
     if (!focus) return;
@@ -43,7 +48,11 @@ export function TreePage() {
       </header>
       {/* Дерево вписано между заголовком и легендой (DESIGN.md §6), поэтому подписи их не пересекают. */}
       <div className="absolute top-24 right-4 bottom-14 left-4 max-[900px]:bottom-20" onClick={(e) => e.target === e.currentTarget && focus && setFocus(null)}>
-        <Tree t={tree} focus={focus} onPick={(id) => setFocus(focus === id ? null : id)} />
+        {gh ? (
+          <Greenhouse shelves={shelves} fit={gh} onGoal={(id) => open({ kind: 'task', id })} onShelf={(id) => setFocus(focus === id ? null : id)} onPlant={(id) => open({ kind: 'task', sphereId: id })} />
+        ) : (
+          <Tree t={tree} focus={focus} onPick={(id) => setFocus(focus === id ? null : id)} />
+        )}
         {tree.empty && (
           <p className="absolute bottom-4 w-full text-center text-muted">
             {ru.tree.empty} <Act onClick={() => open({ kind: 'sphere' })}>{ru.tree.emptyAction}</Act>

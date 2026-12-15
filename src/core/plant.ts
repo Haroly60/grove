@@ -352,3 +352,40 @@ export function toSvg(polys: Poly[], dx = 0, dy = 0): string {
     })
     .join('');
 }
+
+const FLOWER_COLORS = ['#e8a3b6', '#f2c14e', '#e0522f', '#b6a3e8', '#f1e6b8', '#e99d68'];
+export const SMALL_POT_W = 62;
+
+/**
+ * Цветок — маленькое дело (1–2 задачи, §15.1): stage 0 — росток, 1 — бутон, 2 — цветёт (сделано).
+ * Ростом до дерева не дотягивает: дерево — только у цели от 3 задач.
+ */
+export function flower(stage: number, seed: number): Poly[] {
+  const r = rng(seed);
+  const col = FLOWER_COLORS[seed % FLOWER_COLORS.length];
+  const h = [26, 40, 52][Math.max(0, Math.min(2, stage))];
+  const out: Poly[] = [
+    { pts: [[-1.4, 0], [1.4, 0], [1, -h], [-1, -h]], fill: '#6e8a52' },
+    { pts: [[0, -h * 0.35], [-13, -h * 0.55], [-5, -h * 0.25]], fill: shade('#7db874', 0.08) },
+    { pts: [[0, -h * 0.45], [12, -h * 0.68], [5, -h * 0.35]], fill: shade('#7db874', -0.15) },
+  ];
+  if (stage === 1) {
+    out.push({ pts: [[0, -h - 10], [5, -h - 2], [0, -h + 2], [-5, -h - 2]], fill: shade(col, -0.1) });
+  } else if (stage >= 2) {
+    const n = 6, R = 11, off = r() * Math.PI;
+    for (let i = 0; i < n; i++) {
+      const a = off + (i / n) * Math.PI * 2, b = off + ((i + 1) / n) * Math.PI * 2;
+      out.push({ pts: [[0, -h], [Math.cos(a) * R, -h + Math.sin(a) * R * 0.8], [Math.cos(b) * R, -h + Math.sin(b) * R * 0.8]], fill: shade(col, i % 2 ? -0.12 : 0.06) });
+    }
+    out.push({ pts: [[0, -h - 3.5], [3.5, -h], [0, -h + 3.5], [-3.5, -h]], fill: '#f2c14e' });
+  }
+  return out;
+}
+
+/** Стадия цветка по задачам: ничего — росток, начато — бутон, всё — цветёт. */
+export function flowerStageOf(done: number, total: number): number {
+  return done <= 0 ? 0 : done >= total ? 2 : 1;
+}
+
+/** Цель от 3 задач — дерево, меньше — цветок (§15.1, владелец 2026-12-15). */
+export const TREE_MIN_TASKS = 3;

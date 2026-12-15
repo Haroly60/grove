@@ -222,6 +222,13 @@ export const ru = {
     wayland: 'В Wayland (GNOME, niri) приложение не может само поймать сочетание клавиш. Назначь в настройках системы сочетание на команду:',
     templates: 'Добавить правила из шаблонов',
   },
+  greenhouse: {
+    done: 'готово',
+    progress: (d: number, t: number) => `${d} из ${t}`,
+    empty: 'Здесь вырастут цели.',
+    plant: 'Посадить',
+    more: (n: number) => `ещё ${n}`,
+  },
   dateField: {
     placeholder: 'дд.мм.гггг',
     bad: 'Например, 20.12 или 20.12.2026',

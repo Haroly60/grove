@@ -151,6 +151,12 @@ export const MIGRATIONS: { version: number; sql: string[] }[] = [
       )`,
     ],
   },
+  {
+    // M10 (SPEC §15): дело = цель-дерево. species — вид (plant.ts; null — дерево месяца посадки),
+    // repeat_gap — повторы «не чаще раза в N дней» (null — обычные задачи).
+    version: 6,
+    sql: [`ALTER TABLE tasks ADD COLUMN species TEXT`, `ALTER TABLE tasks ADD COLUMN repeat_gap INTEGER`],
+  },
 ];
 
 /** `list` — для тестов: можно остановиться на старой версии схемы. */

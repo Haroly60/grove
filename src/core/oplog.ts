@@ -20,7 +20,7 @@ export const ENTITIES = {
   notes: ['text', 'kind', 'created_at', 'deleted'],
   checks: ['target_id', 'day', 'answer', 'reason', 'reason_text', 'deleted'],
   intentions: ['day', 'text', 'position', 'deleted'],
-  tasks: ['sphere_id', 'title', 'estimate_min', 'deadline', 'personal_due', 'important', 'created_at', 'deleted'],
+  tasks: ['sphere_id', 'title', 'estimate_min', 'deadline', 'personal_due', 'important', 'created_at', 'species', 'repeat_gap', 'deleted'],
   slices: ['task_id', 'title', 'estimate_min', 'position', 'done_day', 'deleted'],
   problems: ['name', 'sphere_id', 'position', 'deleted'],
   options: ['problem_id', 'title', 'duration_min', 'energy', 'window_to', 'effects', 'cost', 'base', 'position', 'deleted'],

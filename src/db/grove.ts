@@ -68,6 +68,8 @@ export interface Task {
   personal_due: string | null;
   important: number;
   created_at: number;
+  species: string | null;
+  repeat_gap: number | null;
   deleted: number;
 }
 
