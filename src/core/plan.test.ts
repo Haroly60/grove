@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { daysBetween } from './day.ts';
 import {
   defaultPersonalDue,
   fmtMin,
@@ -144,4 +145,35 @@ it('fmtMin', () => {
   expect(fmtMin(40)).toBe('40 мин');
   expect(fmtMin(120)).toBe('2 ч');
   expect(fmtMin(200)).toBe('3 ч 20 мин');
+});
+
+describe('повторы (§15.1)', () => {
+  const daysOf = (p: ReturnType<typeof plan>, ids: string[]) => ids.map((id) => p.at.get(id)!).sort();
+  it('тренировки не встают по две в день, даже если место есть', () => {
+    const t = task({ id: 'fit', personal_due: '2026-12-24', repeat_gap: 1 });
+    const sl = slices('fit', [60, 60, 60, 60]);
+    const d = daysOf(plan([t], sl, CAP, MON), sl.map((s) => s.id));
+    expect(new Set(d).size).toBe(4);
+    // без повтора — вплотную к дедлайну, по две в день
+    const d0 = daysOf(plan([{ ...t, repeat_gap: null }], sl, CAP, MON), sl.map((s) => s.id));
+    expect(new Set(d0).size).toBe(2);
+  });
+  it('через день: промежуток ≥ 2 дней', () => {
+    const t = task({ id: 'fit', personal_due: '2026-12-26', repeat_gap: 2 });
+    const sl = slices('fit', [45, 45, 45]);
+    const d = daysOf(plan([t], sl, CAP, MON), sl.map((s) => s.id));
+    for (let i = 1; i < d.length; i++) expect(daysBetween(d[i - 1], d[i])).toBeGreaterThanOrEqual(2);
+  });
+  it('без срока — вперёд с шагом, сделанная сегодня сдвигает следующую на завтра', () => {
+    const t = task({ id: 'fit', repeat_gap: 1 });
+    const sl = slices('fit', [30, 30, 30], [MON]);
+    const d = daysOf(plan([t], sl, CAP, MON), sl.slice(1).map((s) => s.id));
+    expect(d).toEqual(['2026-12-15', '2026-12-16']);
+  });
+  it('дней не хватает — лишние встают на ближайший день, видно перегруз', () => {
+    const t = task({ id: 'fit', personal_due: '2026-12-15', repeat_gap: 1 });
+    const sl = slices('fit', [60, 60, 60]);
+    const p = plan([t], sl, CAP, MON);
+    expect(p.at.get(sl[0].id)).toBe(MON);
+  });
 });

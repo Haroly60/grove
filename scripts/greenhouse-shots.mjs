@@ -46,18 +46,32 @@ process.env.GROVE_DEV_DB = path;
 const server = await createServer({ server: { port: 1441, strictPort: false }, logLevel: 'error' });
 await server.listen();
 const browser = await chromium.launch();
-for (const [w, h] of [[1280, 800], [1000, 640]])
-  for (const fit of ['all', 'big']) {
-    const p = await browser.newPage({ viewport: { width: w, height: h }, colorScheme: 'dark', locale: 'ru-RU' });
-    p.on('pageerror', (e) => console.log('ERR', e.message));
-    await p.clock.install({ time: NOW });
-    await p.clock.resume();
-    await p.goto(server.resolvedUrls.local[0] + `?gh=${fit}`);
-    await p.waitForSelector('svg polygon');
-    await p.waitForTimeout(300);
-    await p.screenshot({ path: join(out, `gh-${fit}-${w}.png`) });
-    await p.close();
-  }
+const shot = async (name, w, h, act) => {
+  const p = await browser.newPage({ viewport: { width: w, height: h }, colorScheme: 'dark', locale: 'ru-RU' });
+  p.on('pageerror', (e) => console.log('ERR', e.message));
+  await p.clock.install({ time: NOW });
+  await p.clock.resume();
+  await p.goto(server.resolvedUrls.local[0]);
+  await p.waitForSelector('svg polygon');
+  if (act) await act(p);
+  await p.waitForTimeout(350);
+  await p.screenshot({ path: join(out, `${name}.png`) });
+  await p.close();
+};
+await shot('gh-1280', 1280, 800);
+await shot('gh-1000', 1000, 640);
+await shot('gh-shelf-work', 1280, 800, (p) => p.locator('svg text', { hasText: 'Работа' }).first().click());
+await shot('gh-shelf-health-1000', 1000, 640, (p) => p.locator('svg text', { hasText: 'Здоровье' }).first().click());
+await shot('goal-dialog', 1280, 800, (p) => p.locator('svg g title', { hasText: 'Привести себя в форму' }).locator('..').click());
+await shot('goal-repeat', 1280, 800, async (p) => {
+  await p.locator('nav').getByRole('button', { name: 'Цели' }).click();
+  await p.getByRole('button', { name: 'Посадить цель' }).first().click();
+  await p.getByPlaceholder('например, привести себя в форму').fill('Пробежать 5 км');
+  await p.getByRole('button', { name: 'Повторить N раз' }).click();
+  await p.getByPlaceholder('Что повторять').fill('Пробежка');
+  await p.getByRole('button', { name: 'через день' }).click();
+});
+await shot('goals-list', 1280, 800, (p) => p.locator('nav').getByRole('button', { name: 'Цели' }).click());
 await browser.close();
 await server.close();
 console.log(`Снимки: ${out}`);

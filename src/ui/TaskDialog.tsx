@@ -14,6 +14,8 @@ import {
   type SliceLike,
   type TaskLike,
 } from '../core/plan.ts';
+import { grownSpecies, plantable } from '../core/greenhouse.ts';
+import { bounds, speciesById, speciesOfMonth, STAGES, toSvg, tree, TREE_MIN_TASKS } from '../core/plant.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp, type TaskDraft } from '../store.ts';
 import { Act, CheckDot, Chip, DateField, inputCls, Modal, Primary, Quiet } from './kit.tsx';
@@ -23,6 +25,15 @@ const PRESETS = [15, 30, 60, 120, 240];
 const DRAFT = '__draft__';
 
 const numOrNull = (v: string) => (v.trim() === '' ? null : Math.max(0, Math.round(Number(v))) || null);
+
+/** Взрослое дерево выбранного вида — чтобы выбор был не по названию. */
+function SpeciesPreview({ id }: { id: string }) {
+  const polys = tree(speciesById(id), STAGES, 0, 7);
+  const b = bounds(polys);
+  return (
+    <svg viewBox={`${b.x0 - 4} ${b.y0 - 4} ${b.x1 - b.x0 + 8} ${b.y1 - b.y0 + 8}`} className="h-[72px] w-[64px] shrink-0" aria-hidden dangerouslySetInnerHTML={{ __html: toSvg(polys) }} />
+  );
+}
 
 export function TaskDialog({ id, sphereId }: { id?: string; sphereId?: string }) {
   const st = useApp();
@@ -38,12 +49,21 @@ export function TaskDialog({ id, sphereId }: { id?: string; sphereId?: string })
     deadline: task?.deadline ?? null,
     personal_due: task?.personal_due ?? null,
     important: !!task?.important,
+    species: task?.species ?? null,
+    repeat_gap: task?.repeat_gap ?? null,
     // Одна долька с названием дела — это «без шагов»: в форме показываем пустой список.
     steps: mine.length === 1 && mine[0].title === task?.title && mine[0].estimate_min == null ? [] : mine.map((s) => ({ id: s.id, title: s.title, estimate_min: s.estimate_min })),
   }));
   // Личный дедлайн следует за дедлайном, пока его не тронули руками.
   const [pdTouched, setPdTouched] = useState(!!task?.personal_due && task.personal_due !== (task.deadline ? defaultPersonalDue(today, task.deadline) : null));
   const [busy, setBusy] = useState(false);
+  // «Повторить N раз» (§15.1): N одинаковых задач и «не чаще раза в N дней».
+  const [rep, setRep] = useState<{ title: string; n: number; min: number | null; gap: number } | null>(null);
+  const [month] = useState(() => new Date(task?.created_at ?? Date.now()).getMonth() + 1);
+  const grown = useMemo(() => grownSpecies(st.tasks, st.slices), [st.tasks, st.slices]);
+  const kinds = plantable(month, grown, d.species);
+  const species = d.species ?? speciesOfMonth(month).id;
+  const isTree = d.steps.filter((x) => x.title.trim()).length >= TREE_MIN_TASKS;
   const set = (p: Partial<TaskDraft>) => setD((x) => ({ ...x, ...p }));
 
   const stepsSum = d.steps.reduce((a, s) => a + (s.estimate_min ?? 0), 0);
@@ -173,12 +193,105 @@ export function TaskDialog({ id, sphereId }: { id?: string; sphereId?: string })
               </div>
             );
           })}
-          {d.steps.length < MAX_SLICES && (
-            <Act className="text-sm" onClick={() => set({ steps: [...d.steps, { title: '', estimate_min: null }] })}>
-              {ru.tasks.addStep}
-            </Act>
+          <div className="flex gap-5">
+            {d.steps.length < MAX_SLICES && (
+              <Act className="text-sm" onClick={() => set({ steps: [...d.steps, { title: '', estimate_min: null }] })}>
+                {ru.tasks.addStep}
+              </Act>
+            )}
+            {!rep && d.steps.length < MAX_SLICES && (
+              <Act className="text-sm" onClick={() => setRep({ title: '', n: 10, min: null, gap: d.repeat_gap ?? 1 })}>
+                {ru.tasks.repeat}
+              </Act>
+            )}
+          </div>
+          {rep && (
+            <div className="mt-3 flex flex-col gap-3 border-l border-line pl-4">
+              <div className="flex items-center gap-2">
+                <input
+                  autoFocus
+                  className={`${inputCls} !w-auto min-w-0 flex-1`}
+                  value={rep.title}
+                  placeholder={ru.tasks.repeatWhat}
+                  onChange={(e) => setRep({ ...rep, title: e.target.value })}
+                />
+                <span className="text-faint">×</span>
+                <input
+                  className={`${inputCls} !w-[64px] text-right`}
+                  inputMode="numeric"
+                  aria-label="N"
+                  value={rep.n || ''}
+                  onChange={(e) => setRep({ ...rep, n: Math.min(MAX_SLICES - d.steps.length, numOrNull(e.target.value) ?? 0) })}
+                />
+                <input
+                  className={`${inputCls} !w-[72px] text-right`}
+                  inputMode="numeric"
+                  placeholder={ru.tasks.min}
+                  aria-label={ru.tasks.min}
+                  value={rep.min ?? ''}
+                  onChange={(e) => setRep({ ...rep, min: numOrNull(e.target.value) })}
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="mr-1 text-sm text-muted">{ru.tasks.gap}</span>
+                {ru.tasks.gaps.map(([g, label]) => (
+                  <Chip key={g} on={rep.gap === g} onClick={() => setRep({ ...rep, gap: g })}>
+                    {label}
+                  </Chip>
+                ))}
+              </div>
+              <div className="flex gap-4">
+                <Act
+                  className="text-sm"
+                  disabled={!rep.title.trim() || rep.n < 1}
+                  onClick={() => {
+                    const base = rep.title.trim();
+                    const add = Array.from({ length: rep.n }, (_, i) => ({ title: `${base} ${i + 1}`, estimate_min: rep.min }));
+                    set({ steps: [...d.steps.filter((x) => x.title.trim() || x.id), ...add], repeat_gap: rep.gap });
+                    setRep(null);
+                  }}
+                >
+                  {ru.tasks.repeatAdd(rep.n)}
+                </Act>
+                <Quiet className="h-auto px-0 text-sm" onClick={() => setRep(null)}>
+                  {ru.tasks.cancel}
+                </Quiet>
+              </div>
+            </div>
+          )}
+          {!rep && d.repeat_gap != null && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="mr-1 text-sm text-muted">{ru.tasks.gap}</span>
+              {ru.tasks.gaps.map(([g, label]) => (
+                <Chip key={g} on={d.repeat_gap === g} onClick={() => set({ repeat_gap: g })}>
+                  {label}
+                </Chip>
+              ))}
+              <Chip on={false} onClick={() => set({ repeat_gap: null })}>
+                {ru.tasks.gapNone}
+              </Chip>
+            </div>
           )}
         </div>
+
+        {isTree && (
+          <div className="flex items-start gap-4">
+            <div className="min-w-0 flex-1">
+              <div className="mb-2 flex justify-between text-sm text-muted">
+                <span>{ru.tasks.species}</span>
+                <span className="text-faint">{ru.tasks.speciesHint}</span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {kinds.map((k) => (
+                  <Chip key={k} on={species === k} onClick={() => set({ species: k })}>
+                    {speciesById(k).name}
+                  </Chip>
+                ))}
+              </div>
+            </div>
+            <SpeciesPreview id={species} />
+          </div>
+        )}
 
         {!d.steps.length && (
           <div>
@@ -242,15 +355,13 @@ export function TaskDialog({ id, sphereId }: { id?: string; sphereId?: string })
           <div>
             <span className="mb-2 flex justify-between text-sm text-muted">
               {ru.tasks.deadline}
-              {d.deadline ? (
+              {d.deadline && (
                 <button type="button" className="text-faint hover:text-fg" onClick={() => setDeadline(null)}>
                   {ru.tasks.clear}
                 </button>
-              ) : (
-                <span className="text-faint">{ru.tasks.deadlineHint}</span>
               )}
             </span>
-            <DateField today={today} min={today} value={d.deadline} onChange={setDeadline} />
+            <DateField today={today} min={today} value={d.deadline} onChange={setDeadline} hint={d.deadline ? '' : ru.tasks.deadlineHint} />
           </div>
         </div>
 

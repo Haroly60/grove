@@ -2,9 +2,8 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { daysBetween } from '../core/day.ts';
-import { fruitShapes, type Shape } from '../core/tree.ts';
+import { goalView } from '../core/greenhouse.ts';
 import {
-  dueSoon,
   fmtMin,
   inDay,
   isDone,
@@ -20,25 +19,9 @@ import type { Task } from '../db/grove.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp } from '../store.ts';
 import { Act, Primary, SectionHead } from '../ui/kit.tsx';
+import { PlantIcon } from '../ui/PlantIcon.tsx';
 import { useToday } from '../ui/useToday.ts';
 
-const v = (t?: string) => (t ? `var(--${t})` : 'none');
-
-/** Плод дела в списке: те же дольки, что на дереве. */
-export function FruitIcon({ total, done, ring }: { total: number; done: number; ring: boolean }) {
-  const shapes: Shape[] = fruitShapes(14, 14, 8, Math.max(1, total), done, ring);
-  return (
-    <svg width={28} height={28} viewBox="0 0 28 28" aria-hidden className="shrink-0">
-      {shapes.map((s, i) =>
-        s.k === 'path' ? (
-          <path key={i} d={s.d} fill={v(s.fill)} stroke={s.stroke ? v(s.stroke) : undefined} strokeWidth={s.sw} />
-        ) : (
-          <circle key={i} cx={s.cx} cy={s.cy} r={s.r} fill={v(s.fill)} stroke={s.stroke ? v(s.stroke) : undefined} strokeWidth={s.sw} />
-        ),
-      )}
-    </svg>
-  );
-}
 
 function shortDay(day: string): string {
   const [, m, d] = day.split('-').map(Number);
@@ -67,12 +50,13 @@ export function TaskRow({ t, today, sphere = true }: { t: Task; today: string; s
     !finished && left ? ru.tasks.left(fmtMin(left)) : '',
   ].filter(Boolean);
   const late = !finished && t.personal_due && t.personal_due < today;
+  const view = goalView(t, slices);
   return (
     <button
       className="flex min-h-14 w-full items-center gap-3 border-t border-line py-2 text-left first:border-t-0 hover:bg-surface/50"
       onClick={() => open({ kind: 'task', id: t.id })}
     >
-      <FruitIcon total={mine.length} done={done} ring={!finished && dueSoon(t, today)} />
+      {view && <PlantIcon g={view} />}
       <span className="min-w-0 flex-1">
         <span className={`block font-medium ${finished ? 'text-faint line-through' : ''}`}>{t.title}</span>
         {sub.length > 0 && <span className="block text-sm text-muted">{sub.join(' · ')}</span>}

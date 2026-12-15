@@ -82,7 +82,7 @@ export function Panel() {
     const archived = mine.filter((r) => r.status === 'archive');
     const sphereTasks = st.tasks.filter((t) => t.sphere_id === focus && !isDone(t.id, st.slices));
     return (
-      <aside className="flex min-h-0 flex-col gap-6 overflow-y-auto bg-panel px-6 pt-6 pb-5">
+      <aside className="flex min-h-0 flex-col gap-6 overflow-y-auto bg-panel px-6 pt-6">
         <CaptureField />
         {mine.length === archived.length && !sphereTasks.length && <p className="text-muted">{ru.panel.sphereEmpty}</p>}
         <Group title={ru.panel.experiments} rules={experiments(mine)} sub={(r) => day(r)} />
@@ -98,7 +98,7 @@ export function Panel() {
             ))}
           </section>
         )}
-        <div className="sticky bottom-0 -mx-6 -mb-5 mt-auto flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line bg-panel px-6 pt-3 pb-5 [&>*]:whitespace-nowrap">
+        <div className="sticky bottom-0 -mx-6 mt-auto flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line bg-panel px-6 pt-3 pb-5 [&>*]:whitespace-nowrap">
           <Primary onClick={() => open({ kind: 'rule', sphereId: focus })}>{ru.panel.addRule}</Primary>
           <Act onClick={() => open({ kind: 'task', sphereId: focus })}>{ru.tasks.add}</Act>
           <Act onClick={() => st.go('problem')}>{ru.problems.title}</Act>
@@ -110,7 +110,7 @@ export function Panel() {
   const exps = experiments(rules);
   const q = queue(rules);
   return (
-    <aside className="flex min-h-0 flex-col gap-6 overflow-y-auto bg-panel px-6 pt-6 pb-5">
+    <aside className="flex min-h-0 flex-col gap-6 overflow-y-auto bg-panel px-6 pt-6">
       <CaptureField />
       <AutostartAsk />
       <EndedExperiment today={today} />
@@ -132,7 +132,7 @@ export function Panel() {
         )}
       </section>
       <Group title={ru.panel.queue} rules={q} sub={(r, i) => join(sphereName(r.sphere_id), i === 0 ? ru.panel.next : '')} />
-      <div className="sticky bottom-0 -mx-6 -mb-5 mt-auto border-t border-line bg-panel px-6 pt-3 pb-5">
+      <div className="sticky bottom-0 -mx-6 mt-auto border-t border-line bg-panel px-6 pt-3 pb-5">
         {evening ? (
           <Act onClick={() => open({ kind: 'rule' })}>+ {ru.panel.newRule}</Act>
         ) : (

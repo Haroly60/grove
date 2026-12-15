@@ -80,7 +80,7 @@ describe('подсказка утра (§7.3): все 4 ветки и поряд
   it('1. сфера ниже обычного', () => {
     const h = morningHint({ ...base, ...sphereCase });
     expect(h).toMatchObject({ kind: 'sphere', sphereId: 's1' });
-    expect(h!.text).toBe('Вчера ветка «Сон» росла меньше обычного (1 из 3). Сделать её фокусом сегодня?');
+    expect(h!.text).toBe('Вчера по направлению «Сон» меньше обычного (1 из 3). Сделать его фокусом сегодня?');
   });
   it('1. вчера плохо, но это обычно для сферы — не подсказка', () => {
     const bad = Array.from({ length: 10 }, (_, i) => addDays(y, -(i + 1))).flatMap((d) => s.map((r) => check(r, d, 'no')));

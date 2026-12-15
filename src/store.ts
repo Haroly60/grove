@@ -135,6 +135,10 @@ export interface TaskDraft {
   personal_due: string | null;
   important: boolean;
   steps: { id?: string; title: string; estimate_min: number | null }[];
+  /** вид дерева (plant.ts); null — дерево месяца посадки */
+  species: string | null;
+  /** повторы: задачи не чаще раза в N дней */
+  repeat_gap: number | null;
 }
 
 let toastSeq = 0;
@@ -491,6 +495,8 @@ export const useApp = create<AppState>((set, get) => {
         deadline: d.deadline,
         personal_due: d.personal_due,
         important: d.important ? 1 : 0,
+        species: d.species,
+        repeat_gap: d.repeat_gap,
       };
       items.push(id ? { op: 'change', entity: 'tasks', id, fields } : { op: 'create', entity: 'tasks', id: tid, fields: { ...fields, created_at: Date.now() } });
       // Без шагов дело — одна долька с его названием.

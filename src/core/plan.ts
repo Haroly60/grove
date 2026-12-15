@@ -14,6 +14,8 @@ export interface TaskLike {
   personal_due: string | null;
   important: number;
   created_at: number;
+  /** повторы (§15.1, «Тренировка ×12»): задачи этой цели — не чаще раза в N дней */
+  repeat_gap?: number | null;
 }
 
 export interface SliceLike {
@@ -32,7 +34,7 @@ export const DEFAULT_CAPACITY: Capacity = [240, 120, 120, 120, 120, 120, 240];
 export const HORIZON = 14;
 /** Оценка шага, если не задано ничего. */
 export const DEFAULT_SLICE_MIN = 30;
-export const MAX_SLICES = 12;
+export const MAX_SLICES = 50;
 /** «Разбить на шаги?» — для дел дольше часа (§6.1). */
 export const SPLIT_HINT_MIN = 60;
 
@@ -119,22 +121,27 @@ export function plan(tasks: TaskLike[], slices: SliceLike[], cap: Capacity, toda
     const mins = sliceMinutes(t, mine);
     const open = mine.filter((s) => !s.done_day);
     if (!open.length) continue;
+    // Повторы: между задачами не меньше gap дней; сделанная сегодня сдвигает следующую.
+    const gap = t.repeat_gap && t.repeat_gap > 0 ? t.repeat_gap : 0;
+    const earliest = gap && mine.some((s) => s.done_day === today) ? addDays(today, gap) : today;
     if (t.personal_due) {
-      let bound = t.personal_due < today ? today : t.personal_due;
+      let bound = t.personal_due < earliest ? earliest : t.personal_due;
       for (const s of [...open].reverse()) {
         const m = mins.get(s.id)!;
+        // не влезло по дням — на самый ранний допустимый (перегруз покажет, что дней мало)
+        if (bound < earliest) bound = earliest;
         let day = bound;
-        for (let d = bound; d >= today; d = addDays(d, -1)) {
+        for (let d = bound; d >= earliest; d = addDays(d, -1)) {
           if (fits(d, m)) {
             day = d;
             break;
           }
         }
         put(day, { taskId: t.id, sliceId: s.id, min: m });
-        bound = day;
+        bound = gap ? addDays(day, -gap) : day;
       }
     } else {
-      let from = today;
+      let from = earliest;
       for (const s of open) {
         const m = mins.get(s.id)!;
         let day: string | null = null;
@@ -146,7 +153,7 @@ export function plan(tasks: TaskLike[], slices: SliceLike[], cap: Capacity, toda
         }
         if (!day) break;
         put(day, { taskId: t.id, sliceId: s.id, min: m });
-        from = day;
+        from = gap ? addDays(day, gap) : day;
       }
     }
   }

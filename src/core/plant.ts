@@ -296,6 +296,16 @@ export function tree(sp: Species, stage: number, lush: number, seed: number): Po
   }
 }
 
+/** Цвета сцены теплицы: дерево полок и ящиков (вне палитры интерфейса — DESIGN, примечание M9). */
+export const SCENE = {
+  shelfTop: '#9a8f80',
+  shelfFront: '#5e554a',
+  shelfText: '#ece6dc',
+  shelfTextMuted: '#c4b9a8',
+  box: '#4a3f35',
+  boxRim: '#5a4d41',
+};
+
 /** Цвета горшков по направлениям (по порядку); в M13 — покупные. */
 export const POT_COLORS = ['#5a6f8f', '#b4693f', '#6d8a5a', '#8a6aa0', '#a8884a', '#4f8a8a', '#a05a5a', '#7a7a70'];
 

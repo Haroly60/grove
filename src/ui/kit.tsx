@@ -31,7 +31,7 @@ export function Quiet({ className = '', danger, ...p }: Btn & { danger?: boolean
 
 /** Ссылка-действие внутри текста. */
 export function Act({ className = '', ...p }: Btn) {
-  return <button type="button" {...p} className={`font-medium text-accent hover:underline ${className}`} />;
+  return <button type="button" {...p} className={`font-medium text-accent hover:underline disabled:opacity-40 disabled:no-underline ${className}`} />;
 }
 
 export function Chip({ on, className = '', ...p }: Btn & { on?: boolean }) {
