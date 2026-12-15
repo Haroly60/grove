@@ -1,5 +1,6 @@
-import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { Check } from 'lucide-react';
+import { fmtDayInput, parseDayInput } from '../core/day.ts';
 import type { Status } from '../core/rules.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp } from '../store.ts';
@@ -57,6 +58,61 @@ export function SectionHead({ title, aside }: { title: string; aside?: ReactNode
 
 export const inputCls =
   'h-11 w-full rounded-lg border border-line bg-surface px-3.5 text-fg placeholder:text-faint focus:border-accent focus:outline-none';
+
+/**
+ * Поле даты «дд.мм.гггг»: день, потом месяц — на любой платформе
+ * (нативное type=date на Linux/английской локали показывает мм/дд/гггг).
+ */
+export function DateField({ value, onChange, today, min, max, hint }: { value: string | null; onChange: (v: string | null) => void; today: string; min?: string; max?: string; hint?: ReactNode }) {
+  const [text, setText] = useState(value ? fmtDayInput(value) : '');
+  const [bad, setBad] = useState<string | null>(null);
+  // Значение поменяли снаружи (личный дедлайн следует за общим) — показать его.
+  const [seen, setSeen] = useState(value);
+  if (seen !== value) {
+    setSeen(value);
+    if (parseDayInput(text, today) !== value) {
+      setText(value ? fmtDayInput(value) : '');
+      setBad(null);
+    }
+  }
+  const check = (t: string): string | null | false => {
+    if (!t.trim()) return null;
+    const v = parseDayInput(t, today);
+    if (!v) return false;
+    if (min && v < min) return false;
+    if (max && v > max) return false;
+    return v;
+  };
+  const why = (t: string) => {
+    const v = parseDayInput(t, today);
+    if (!v) return ru.dateField.bad;
+    if (min && v < min) return ru.dateField.early;
+    return ru.dateField.late;
+  };
+  return (
+    <>
+      <input
+        className={inputCls}
+        inputMode="numeric"
+        placeholder={ru.dateField.placeholder}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          const v = check(e.target.value);
+          if (v !== false) {
+            setBad(null);
+            if (v !== value) onChange(v);
+          }
+        }}
+        onBlur={() => {
+          if (check(text) === false) setBad(why(text));
+          else if (value) setText(fmtDayInput(value));
+        }}
+      />
+      <span className={`mt-1.5 block text-sm ${bad ? 'text-danger' : 'text-faint'}`}>{bad ?? hint}</span>
+    </>
+  );
+}
 
 export function Modal({ title, onClose, children, footer, wide }: { title: string; onClose: () => void; children: ReactNode; footer: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);

@@ -16,7 +16,7 @@ import {
 } from '../core/plan.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp, type TaskDraft } from '../store.ts';
-import { Act, CheckDot, Chip, inputCls, Modal, Primary, Quiet } from './kit.tsx';
+import { Act, CheckDot, Chip, DateField, inputCls, Modal, Primary, Quiet } from './kit.tsx';
 import { useToday } from './useToday.ts';
 
 const PRESETS = [15, 30, 60, 120, 240];
@@ -211,20 +211,7 @@ export function TaskDialog({ id, sphereId }: { id?: string; sphereId?: string })
         )}
 
         <div className="grid grid-cols-2 gap-4">
-          <label className="block">
-            <span className="mb-2 flex justify-between text-sm text-muted">
-              {ru.tasks.deadline}
-              {d.deadline ? (
-                <button type="button" className="text-faint hover:text-fg" onClick={() => setDeadline(null)}>
-                  {ru.tasks.clear}
-                </button>
-              ) : (
-                <span className="text-faint">{ru.tasks.deadlineHint}</span>
-              )}
-            </span>
-            <input type="date" className={inputCls} min={today} value={d.deadline ?? ''} onChange={(e) => setDeadline(e.target.value || null)} />
-          </label>
-          <label className="block">
+          <div>
             <span className="mb-2 flex justify-between text-sm text-muted">
               {ru.tasks.personal}
               {d.personal_due && pdTouched ? (
@@ -240,19 +227,31 @@ export function TaskDialog({ id, sphereId }: { id?: string; sphereId?: string })
                 </button>
               ) : null}
             </span>
-            <input
-              type="date"
-              className={inputCls}
+            <DateField
+              today={today}
               min={today}
               max={d.deadline ?? undefined}
-              value={d.personal_due ?? ''}
-              onChange={(e) => {
+              value={d.personal_due}
+              onChange={(v) => {
                 setPdTouched(true);
-                set({ personal_due: e.target.value || null });
+                set({ personal_due: v });
               }}
+              hint={d.deadline ? (!pdTouched && pdBack > 0 ? ru.tasks.personalHint(pdBack) : '') : ru.tasks.personalFree}
             />
-            <span className="mt-1.5 block text-sm text-faint">{d.deadline ? (!pdTouched && pdBack > 0 ? ru.tasks.personalHint(pdBack) : '') : ru.tasks.personalFree}</span>
-          </label>
+          </div>
+          <div>
+            <span className="mb-2 flex justify-between text-sm text-muted">
+              {ru.tasks.deadline}
+              {d.deadline ? (
+                <button type="button" className="text-faint hover:text-fg" onClick={() => setDeadline(null)}>
+                  {ru.tasks.clear}
+                </button>
+              ) : (
+                <span className="text-faint">{ru.tasks.deadlineHint}</span>
+              )}
+            </span>
+            <DateField today={today} min={today} value={d.deadline} onChange={setDeadline} />
+          </div>
         </div>
 
         <div>

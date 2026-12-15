@@ -20,3 +20,30 @@ export function daysBetween(a: string, b: string): number {
   };
   return Math.round((p(b) - p(a)) / 86_400_000);
 }
+
+/** 'YYYY-MM-DD' → 'дд.мм.гггг' — как пишут даты по-русски (системное поле даты на Linux показывает мм/дд). */
+export function fmtDayInput(day: string): string {
+  const [y, m, d] = day.split('-');
+  return `${d}.${m}.${y}`;
+}
+
+/**
+ * Дата, набранная руками: «20.12», «20.12.26», «20.12.2026» (разделители . / - пробел).
+ * Без года — ближайшая такая дата не раньше today. Нет такой даты — null.
+ */
+export function parseDayInput(text: string, today: string): string | null {
+  const m = text.trim().match(/^(\d{1,2})[./\-\s](\d{1,2})(?:[./\-\s](\d{2}|\d{4}))?$/);
+  if (!m) return null;
+  const d = Number(m[1]);
+  const mo = Number(m[2]);
+  const ty = Number(today.slice(0, 4));
+  let y = m[3] ? Number(m[3]) : ty;
+  if (m[3]?.length === 2) y += 2000;
+  const key = (yy: number) => `${yy}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const valid = (yy: number) => {
+    const t = new Date(Date.UTC(yy, mo - 1, d));
+    return t.getUTCFullYear() === yy && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d;
+  };
+  if (!m[3] && key(y) < today) y += 1;
+  return valid(y) ? key(y) : null;
+}
