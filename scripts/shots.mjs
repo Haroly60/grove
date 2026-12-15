@@ -1,5 +1,5 @@
 // Скриншоты для чек-листа DESIGN.md §11: тёмная тема, 1280×800 и 900×600, все экраны.
-// Дерево — на 0, 4 и 10 направлениях. Chromium без Tauri; базы — временные файлы с тестовыми данными,
+// Теплица — на 0, 4 и 10 направлениях. Chromium без Tauri; базы — временные файлы с тестовыми данными,
 // часы зафиксированы (вторник 15.12.2026, 20:30), настоящая база не трогается.
 import { createServer } from 'vite';
 import { chromium } from 'playwright';
@@ -102,20 +102,20 @@ try {
       await page.clock.install({ time: NOW });
       await page.clock.resume();
       await page.goto(url);
-      await page.waitForSelector('svg[role=img]');
+      await page.waitForSelector('main h1');
       await page.evaluate(() => document.fonts.ready);
       const shot = async (what) => {
         await page.waitForTimeout(500);
         await page.screenshot({ path: `${out}/${what}-${name}-${w}x${h}.png` });
       };
-      await shot('tree');
+      await shot('greenhouse');
       if (name !== 'empty') {
-        await page.locator('svg[role=img] text', { hasText: /^Работа$/ }).first().click({ force: true });
-        await shot('branch');
+        await page.locator('main svg text', { hasText: /^Работа/ }).first().click();
+        await shot('shelf');
         await page.keyboard.press('Escape');
       }
       if (name === 'four') {
-        for (const [label, what] of [['Дела', 'tasks'], ['Что-то мешает', 'problems'], ['Входящие', 'inbox'], ['Итоги', 'stats'], ['Настройки', 'settings']]) {
+        for (const [label, what] of [['Цели', 'tasks'], ['Что-то мешает', 'problems'], ['Входящие', 'inbox'], ['Итоги', 'stats'], ['Настройки', 'settings']]) {
           await page.locator('nav').getByRole('button', { name: label }).first().click();
           await shot(what);
         }
@@ -126,7 +126,7 @@ try {
         await page.getByRole('button', { name: 'Обзор недели', exact: true }).click();
         await shot('review');
         await page.keyboard.press('Escape');
-        await page.locator('nav').getByRole('button', { name: 'Дерево' }).click();
+        await page.locator('nav').getByRole('button', { name: 'Теплица' }).click();
         await page.getByRole('button', { name: 'Решить', exact: true }).click();
         await shot('rule-ended');
         await page.keyboard.press('Escape');

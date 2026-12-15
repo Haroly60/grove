@@ -45,4 +45,22 @@ describe('данные переживают обновление версии', 
     expect(g.device).toBe('aaaaaaaaaaaa');
     expect(await migrate(db)).toBe(MIGRATIONS.at(-1)!.version);
   });
+
+  it('M10: дела базы M8 (схема 5) становятся целями без потерь, вид — дерево месяца', async () => {
+    const db = nodeDb();
+    await migrate(db, MIGRATIONS.filter((m) => m.version <= 5));
+    const u = '000001765000000000.000001.aaaaaaaaaaaa';
+    await db.batch([
+      { sql: `INSERT INTO meta(key, value) VALUES ('device', 'aaaaaaaaaaaa'), ('seeded', '1')` },
+      { sql: `INSERT INTO spheres(id, name, position, updated_at, deleted) VALUES ('s1', 'Здоровье', 0, '${u}', 0)` },
+      { sql: `INSERT INTO tasks(id, sphere_id, title, estimate_min, deadline, personal_due, important, created_at, updated_at, deleted) VALUES ('t1', 's1', 'Форма', 60, NULL, '2026-12-30', 0, ${Date.UTC(2026, 3, 10)}, '${u}', 0)` },
+      ...[0, 1, 2, 3].map((i) => ({ sql: `INSERT INTO slices(id, task_id, title, estimate_min, position, done_day, updated_at, deleted) VALUES ('x${i}', 't1', 'Тренировка ${i + 1}', 45, ${i}, ${i < 2 ? "'2026-12-10'" : 'NULL'}, '${u}', 0)` })),
+    ]);
+    const g = await openGrove(db, () => T);
+    const [t] = await g.tasks();
+    expect(t).toMatchObject({ title: 'Форма', personal_due: '2026-12-30', species: null, repeat_gap: null });
+    const { greenhouse } = await import('../core/greenhouse.ts');
+    const [shelf] = greenhouse(await g.spheres(), await g.tasks(), await g.slices(), [], [], '2026-12-15');
+    expect(shelf.goals[0]).toMatchObject({ title: 'Форма', kind: 'tree', done: 2, total: 4, species: 'sakura' });
+  });
 });

@@ -343,7 +343,7 @@ function Reminders() {
 export function SettingsPage() {
   const { spheres, maxExp, setMaxExp, addSphere, open } = useApp();
   const [name, setName] = useState('');
-  // В списке сверху — верхние ветки: так порядок совпадает с деревом.
+  // Сверху — новые направления: порядок как у полок теплицы и в меню.
   const list = [...spheres].reverse();
   return (
     <main className="min-w-0 overflow-y-auto px-8 pt-7 pb-10">

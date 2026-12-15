@@ -1,6 +1,6 @@
 // Данные теплицы (SPEC §15.4): полка на направление — горшки целей и ящик кустов-правил.
 import { addDays } from './checks.ts';
-import { gardenTree } from './garden.ts';
+import { sphereStates } from './garden.ts';
 import type { CheckLike } from './checks.ts';
 import type { RuleLike } from './rules.ts';
 import type { SliceLike, TaskLike } from './plan.ts';
@@ -81,9 +81,10 @@ export function greenhouse(
   checks: CheckLike[],
   today: string,
 ): Shelf[] {
-  const branches = gardenTree(spheres, rules, [], checks, today).branches;
+  const branches = sphereStates(spheres, rules, checks, today);
   const since = addDays(today, -(FINISHED_DAYS - 1));
-  return spheres.map((s, i) => {
+  // Сверху — новые направления, как в меню и Настройках.
+  const shelves = spheres.map((s, i) => {
     const b = branches[i];
     const goals = tasks
       .filter((t) => t.sphere_id === s.id)
@@ -107,4 +108,5 @@ export function greenhouse(
       bushes: b.rules.map((r) => ({ id: r.id, stage: r.stage, keptToday: r.keptToday })),
     };
   });
+  return shelves.reverse();
 }
