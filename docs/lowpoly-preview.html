@@ -1,0 +1,204 @@
+<!doctype html>
+<!-- M9: прототип двух вариантов low-poly для выбора владельцем. Не часть приложения. ?v=A|B -->
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<style>
+  body { margin: 0; background: #111312; font-family: Onest, system-ui, sans-serif; color: #e9ece8; }
+  .wrap { width: 1280px; height: 800px; position: relative; }
+  .cap { position: absolute; left: 40px; top: 28px; font-size: 13px; color: #636a62; }
+  .h { position: absolute; left: 40px; top: 48px; font-size: 26px; font-weight: 600; }
+  svg { position: absolute; left: 0; top: 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="cap" id="cap"></div>
+  <div class="h">Теплица</div>
+  <svg id="s" width="1280" height="800" viewBox="0 0 1280 800"></svg>
+</div>
+<script>
+const V = new URLSearchParams(location.search).get('v') || 'A';
+document.getElementById('cap').textContent = V === 'A' ? 'Вариант A · мелкие грани' : 'Вариант B · крупные грани';
+
+// Детерминированный шум
+function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const toHex = (c) => '#' + c.map((x) => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, '0')).join('');
+const shade = (h, k) => toHex(hex(h).map((x) => (k >= 0 ? x + (255 - x) * k : x * (1 + k))));
+const LIGHT = [-0.6, -0.8]; // свет сверху-слева
+
+function tri(pts, base, r, out, jit = 0.06) {
+  const cx = (pts[0][0] + pts[1][0] + pts[2][0]) / 3, cy = (pts[0][1] + pts[1][1] + pts[2][1]) / 3;
+  return [pts, cx, cy];
+}
+// Тон грани по направлению от центра кроны к центру грани (псевдонормаль) + разброс
+function faceColor(base, nx, ny, rand, spread) {
+  const len = Math.hypot(nx, ny) || 1;
+  const d = (nx / len) * LIGHT[0] + (ny / len) * LIGHT[1]; // -1..1
+  const k = d * 0.28 * Math.min(1, len) + (rand() - 0.5) * spread;
+  return shade(base, k);
+}
+const P = (pts) => pts.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+const poly = (pts, fill) => `<polygon points="${P(pts)}" fill="${fill}" stroke="${fill}" stroke-width="0.6" stroke-linejoin="round"/>`;
+
+// Крона-шар: кольца точек → треугольники
+function blobCrown(cx, cy, rx, ry, base, seed, detailed) {
+  const r = rng(seed);
+  const rings = detailed ? [0, 0.5, 1] : [0, 1];
+  const n0 = detailed ? 7 : 6;
+  const ring = rings.map((t, i) => {
+    if (t === 0) return [[cx + (r() - 0.5) * rx * 0.25, cy - ry * 0.15 + (r() - 0.5) * ry * 0.2]];
+    const n = n0 * i;
+    const off = r() * Math.PI;
+    return Array.from({ length: n }, (_, k) => {
+      const a = off + (k / n) * Math.PI * 2;
+      const j = detailed ? 0.16 : 0.08;
+      const rr = t * (1 + (r() - 0.5) * j);
+      return [cx + Math.cos(a) * rx * rr, cy + Math.sin(a) * ry * rr];
+    });
+  });
+  let out = '';
+  for (let i = 1; i < ring.length; i++) {
+    const inner = ring[i - 1], outer = ring[i];
+    const ni = inner.length, no = outer.length;
+    for (let k = 0; k < no; k++) {
+      const a = outer[k], b = outer[(k + 1) % no];
+      const ii = Math.floor((k / no) * ni) % ni, ij = Math.floor(((k + 1) / no) * ni) % ni;
+      const c = inner[ii];
+      const fc = (pts) => { const mx = (pts[0][0] + pts[1][0] + pts[2][0]) / 3, my = (pts[0][1] + pts[1][1] + pts[2][1]) / 3; return faceColor(base, (mx - cx) / rx, (my - cy) / ry, r, detailed ? 0.1 : 0.06); };
+      out += poly([a, b, c], fc([a, b, c]));
+      if (ni > 1 && ii !== ij) out += poly([b, inner[ij], c], fc([b, inner[ij], c]));
+    }
+  }
+  return out;
+}
+// Ель: ярусы-треугольники, каждый на две грани
+function firCrown(cx, bottom, w, h, base, tiers, seed) {
+  const r = rng(seed); let out = '';
+  for (let t = 0; t < tiers; t++) {
+    const tw = w * (1 - t * 0.22), y0 = bottom - t * h * 0.26, top = y0 - h * 0.46;
+    const mid = [cx + (r() - 0.5) * tw * 0.12, y0 - h * 0.06];
+    out += poly([[cx - tw / 2, y0], mid, [cx, top]], shade(base, 0.12 + (r() - 0.5) * 0.05));
+    out += poly([[cx + tw / 2, y0], mid, [cx, top]], shade(base, -0.2 + (r() - 0.5) * 0.05));
+    out += poly([[cx - tw / 2, y0], [cx + tw / 2, y0], mid], shade(base, -0.38));
+  }
+  return out;
+}
+function trunk(x, bottom, top, w, col) {
+  return poly([[x - w / 2, bottom], [x, bottom], [x, top], [x - w * 0.3, top]], shade(col, 0.1)) +
+    poly([[x, bottom], [x + w / 2, bottom], [x + w * 0.3, top], [x, top]], shade(col, -0.25));
+}
+function blossoms(cx, cy, rx, ry, n, col, seed) {
+  const r = rng(seed); let out = '';
+  for (let i = 0; i < n; i++) {
+    const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 0.85;
+    const x = cx + Math.cos(a) * rx * d, y = cy + Math.sin(a) * ry * d, s = 3 + r() * 2.5;
+    out += poly([[x, y - s], [x + s * 0.9, y + s * 0.5], [x - s * 0.9, y + s * 0.5]], r() > 0.5 ? col : shade(col, -0.15));
+  }
+  return out;
+}
+
+const SPECIES = {
+  sakura: { crown: '#e8a3b6', bark: '#6e5a52', bloom: '#fbe3ea', kind: 'blob' },
+  fir: { crown: '#3f7a52', bark: '#5c4a3c', bloom: '#e8e2c8', kind: 'fir' },
+  maple: { crown: '#d9773f', bark: '#6a5446', bloom: '#f2c14e', kind: 'blob' },
+  oak: { crown: '#6f9e4f', bark: '#6e6457', bloom: '#c9b26a', kind: 'blob' },
+};
+
+// Дерево вида sp на стадии 1..6, пышность 0..3; (x, ground) — точка посадки
+function tree(sp, stage, lush, x, ground, scale, seed) {
+  const S = SPECIES[sp], det = V === 'A';
+  const s = scale; let out = '';
+  if (stage === 1) { // семя в земле
+    return poly([[x - 7 * s, ground], [x, ground - 7 * s], [x + 7 * s, ground]], shade('#7a6a55', 0)) +
+      poly([[x - 2 * s, ground - 5 * s], [x + 3 * s, ground - 9 * s], [x + 2 * s, ground - 4 * s]], shade('#7db874', 0));
+  }
+  if (stage === 2) { // росток
+    return poly([[x - 1.5 * s, ground], [x + 1.5 * s, ground], [x + 1, ground - 26 * s], [x - 1, ground - 26 * s]], '#6e8a52') +
+      poly([[x, ground - 22 * s], [x - 14 * s, ground - 30 * s], [x - 6 * s, ground - 18 * s]], shade('#7db874', 0.1)) +
+      poly([[x, ground - 24 * s], [x + 13 * s, ground - 34 * s], [x + 6 * s, ground - 20 * s]], shade('#7db874', -0.15));
+  }
+  const g = [0, 0, 0, 0.42, 0.62, 0.82, 1][stage]; // доля размера взрослого
+  const H = 230 * s * g, W = 170 * s * g;
+  if (S.kind === 'fir') {
+    out += trunk(x, ground, ground - H * 0.2, 12 * s * g, S.bark);
+    out += firCrown(x, ground - H * 0.14, W, H, S.crown, stage >= 5 ? 4 : 3, seed);
+    if (lush > 0) out += blossoms(x, ground - H * 0.5, W * 0.3, H * 0.28, lush * 7, S.bloom, seed + 7);
+    return out;
+  }
+  out += trunk(x, ground, ground - H * 0.55, 14 * s * g, S.bark);
+  const cy = ground - H * 0.62, rx = W * 0.5 * (1 + lush * 0.05), ry = H * 0.36 * (1 + lush * 0.05);
+  out += blobCrown(x, cy, rx, ry, S.crown, seed, det);
+  if (stage >= 5 && det) out += blobCrown(x - rx * 0.55, cy + ry * 0.35, rx * 0.5, ry * 0.5, shade(S.crown, -0.05), seed + 3, det);
+  if (lush > 0) out += blossoms(x, cy, rx, ry, lush * (det ? 9 : 6), S.bloom, seed + 11);
+  return out;
+}
+
+// Горшок направления
+function pot(x, ground, w, col) {
+  const h = w * 0.62, top = ground, bot = ground + h;
+  const rim = poly([[x - w * 0.56, top - 4], [x + w * 0.56, top - 4], [x + w * 0.56, top + 12], [x - w * 0.56, top + 12]], shade(col, 0.12));
+  if (V === 'A') {
+    return poly([[x - w * 0.5, top], [x - w * 0.06, top], [x - w * 0.04, bot], [x - w * 0.38, bot]], shade(col, 0.04)) +
+      poly([[x - w * 0.06, top], [x + w * 0.5, top], [x + w * 0.38, bot], [x - w * 0.04, bot]], shade(col, -0.22)) +
+      rim + poly([[x - w * 0.56, top - 4], [x + w * 0.56, top - 4], [x + w * 0.5, top - 9], [x - w * 0.5, top - 9]], shade('#3a2f27', 0));
+  }
+  return poly([[x - w * 0.5, top], [x + w * 0.5, top], [x + w * 0.38, bot], [x - w * 0.38, bot]], shade(col, -0.08)) +
+    poly([[x - w * 0.5, top], [x - w * 0.2, top], [x - w * 0.12, bot], [x - w * 0.38, bot]], shade(col, 0.1)) + rim;
+}
+// Табличка над деревом (как ник)
+function plate(x, y, text, sub) {
+  const w = Math.max(text.length, sub.length) * 7.6 + 28;
+  return `<rect x="${x - w / 2}" y="${y - 40}" width="${w}" height="44" rx="8" fill="#1a1d1b" stroke="#2a2e2b"/>` +
+    `<text x="${x}" y="${y - 21}" text-anchor="middle" font-size="14" font-weight="500" fill="#e9ece8">${text}</text>` +
+    `<text x="${x}" y="${y - 5}" text-anchor="middle" font-size="12" fill="#99a198">${sub}</text>`;
+}
+// Куст-правило с урожаем
+function bush(x, ground, s, base, berries, seed) {
+  const r = rng(seed);
+  let out = blobCrown(x, ground - 20 * s, 30 * s, 20 * s, base, seed, V === 'A');
+  for (let i = 0; i < berries; i++) {
+    const bx = x + (r() - 0.5) * 40 * s, by = ground - 20 * s + (r() - 0.5) * 22 * s, rr = 3.6 * s;
+    out += poly([[bx, by - rr], [bx + rr, by], [bx, by + rr], [bx - rr, by]], i % 2 ? '#e99d68' : shade('#e99d68', -0.18));
+  }
+  return out;
+}
+
+let svg = '';
+// Полка
+const shelfY = 470;
+svg += poly([[40, shelfY + 60], [1240, shelfY + 60], [1240, shelfY + 74], [40, shelfY + 74]], shade('#8a7f70', -0.1));
+svg += poly([[40, shelfY + 54], [1240, shelfY + 54], [1240, shelfY + 60], [40, shelfY + 60]], shade('#8a7f70', 0.12));
+
+const pots = [
+  { x: 230, col: '#5a6f8f', sp: 'sakura', st: 5, lush: 2, name: 'Привести себя в форму', sub: 'Здоровье · 8 из 12 тренировок' },
+  { x: 560, col: '#b4693f', sp: 'fir', st: 6, lush: 3, name: 'Отчёт по проекту', sub: 'Работа · готово к 23.12' },
+  { x: 880, col: '#6d8a5a', sp: 'maple', st: 3, lush: 0, name: 'Выучить 200 слов', sub: 'Учёба · 3 из 10' },
+  { x: 1120, col: '#8a6aa0', sp: 'oak', st: 2, lush: 0, name: 'Подарок маме', sub: 'Близкие · 1 из 4' },
+];
+for (const [i, p] of pots.entries()) {
+  const ground = shelfY - 4;
+  const t = tree(p.sp, p.st, p.lush, p.x, ground, 1, 17 + i * 31);
+  svg += t + pot(p.x, ground, 96, p.col);
+  const h = [0, 14, 40, 100, 150, 200, 250][p.st] + (p.sp === 'fir' ? 40 : 0);
+  svg += plate(p.x, ground - h - 26, p.name, p.sub);
+}
+// Грядка с кустами-правилами
+svg += poly([[40, 720], [1240, 720], [1230, 704], [50, 704]], shade('#4a3f35', 0));
+svg += poly([[40, 720], [1240, 720], [1240, 760], [40, 760]], shade('#4a3f35', -0.3));
+const bushes = [['#4e8048', 3], ['#5b8f4f', 2], ['#3f7a52', 0], ['#6f9e4f', 4], ['#4e8048', 1], ['#5b8f4f', 2], ['#3f7a52', 3]];
+bushes.forEach(([c, b], i) => { svg += bush(120 + i * 170, 708, 1.15, c, b, 101 + i * 13); });
+svg += `<text x="40" y="784" font-size="13" fill="#636a62">Грядка правил · урожай за неделю: 15</text>`;
+
+// Стадии одного дерева (сакура) справа сверху — как растёт
+svg += `<text x="700" y="70" font-size="13" fill="#636a62">Сакура по стадиям, последняя — пышность 3</text>`;
+for (let st = 1; st <= 6; st++) {
+  const x = 700 + (st - 1) * 92;
+  svg += poly([[x - 34, 200], [x + 34, 200], [x + 34, 203], [x - 34, 203]], '#2a2e2b');
+  svg += tree('sakura', st, st === 6 ? 3 : 0, x, 200, 0.42, 5);
+}
+document.getElementById('s').innerHTML = svg;
+</script>
+</body>
+</html>
