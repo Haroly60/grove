@@ -146,3 +146,25 @@ describe('синхронизация через папку (SPEC §12)', () => {
     expect(readdirSync(root)).toEqual(['grove']); // база в папке синхронизации не лежит
   });
 });
+
+describe('M11: балансы сада после синхронизации (§15.6)', () => {
+  it('отметки, продажи и подкормки на двух устройствах офлайн → одинаковые балансы, продажа не удваивается', async () => {
+    const { economy } = await import('../core/economy.ts');
+    const { checkId } = await import('../core/checks.ts');
+    const pc = await device(T), laptop = await device(T + 5);
+    const id = await sharedRule(pc, laptop);
+    const sid = (await rule(pc, id))!.sphere_id;
+    // офлайн: каждый отмечает свои дни и продаёт урожай «по сегодня»
+    for (const [d, days] of [[pc, ['2026-12-01', '2026-12-02']], [laptop, ['2026-12-03']]] as const)
+      for (const day of days) await d.g.upsert('checks', checkId(id, day), { target_id: id, day, answer: 'yes', reason: null, reason_text: '' });
+    await pc.g.upsert('sales', `sale:${sid}:2026-12-02`, { sphere_id: sid, day: '2026-12-02' });
+    await laptop.g.upsert('sales', `sale:${sid}:2026-12-03`, { sphere_id: sid, day: '2026-12-03' });
+    await laptop.g.create('feedings', { task_id: 't', sphere_id: sid, amount: 2, day: '2026-12-03' });
+    for (const d of [pc, laptop, pc]) await sync(d);
+    const eco = async (d: Dev) => economy(await d.g.rules(), await d.g.checks(), [], [], await d.g.sales(), await d.g.feedings());
+    const [a, b] = [await eco(pc), await eco(laptop)];
+    expect(a).toEqual(b);
+    expect(a.spheres.get(sid)).toEqual({ unsold: 0, fertilizer: 3 - 2 });
+    expect(a.coins).toBe(3 * 2);
+  });
+});

@@ -157,6 +157,30 @@ export const MIGRATIONS: { version: number; sql: string[] }[] = [
     version: 6,
     sql: [`ALTER TABLE tasks ADD COLUMN species TEXT`, `ALTER TABLE tasks ADD COLUMN repeat_gap INTEGER`],
   },
+  {
+    // M11 (SPEC §15.2, §15.6): балансы — из неизменяемых записей, не счётчиком.
+    // sales: «урожай направления продан по day включительно» (id sale:<направление>:<day> — повтор не удваивает);
+    // feedings: подкормка цели удобрением её направления.
+    version: 7,
+    sql: [
+      `CREATE TABLE sales (
+        id TEXT PRIMARY KEY,
+        sphere_id TEXT NOT NULL,
+        day TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted INTEGER NOT NULL DEFAULT 0
+      )`,
+      `CREATE TABLE feedings (
+        id TEXT PRIMARY KEY,
+        task_id TEXT NOT NULL,
+        sphere_id TEXT NOT NULL,
+        amount INTEGER NOT NULL,
+        day TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted INTEGER NOT NULL DEFAULT 0
+      )`,
+    ],
+  },
 ];
 
 /** `list` — для тестов: можно остановиться на старой версии схемы. */

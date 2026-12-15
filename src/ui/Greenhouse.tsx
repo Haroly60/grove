@@ -11,8 +11,10 @@ const PLATE_H = 38;
 const BUSH_W = 76;
 const SLOT_MIN = 146; // ширина места под горшок — по табличке
 
-const plantOf = (g: GoalView) => (g.kind === 'tree' ? tree(speciesById(g.species), g.stage, 0, seedOf(g.id)) : flower(g.stage, seedOf(g.id)));
+const plantOf = (g: GoalView) => (g.kind === 'tree' ? tree(speciesById(g.species), g.stage, g.lush, seedOf(g.id)) : flower(g.stage, seedOf(g.id)));
 const heightOf = (g: GoalView) => (g.kind === 'tree' ? -bounds(plantOf(g)).y0 : 60);
+/** Подпись на доске: «2 из 3 · удобрение 5». */
+const subOf = (sh: Shelf) => [sh.today, sh.fertilizer ? ru.eco.fert(sh.fertilizer) : ''].filter(Boolean).join(' · ');
 const cut = (s: string, max: number) => (s.length <= max ? s : s.slice(0, Math.max(1, max - 1)).trimEnd() + '…');
 
 /** Масштаб растений, чтобы самое высокое с табличкой влезло в ряд высотой rowH. */
@@ -64,7 +66,7 @@ function BushBox({ bushes, x1, y, sb, max }: { bushes: Shelf['bushes']; x1: numb
       <polygon points={`${x0},${y - h} ${x1},${y - h} ${x1 - 6},${y} ${x0 + 6},${y}`} fill={SCENE.box} />
       <rect x={x0} y={y - h} width={w} height={4} fill={SCENE.boxRim} />
       {shown.map((b, i) => (
-        <g key={b.id} transform={`translate(${x0 + 12 + BUSH_W * sb * (i + 0.5)} ${y - h + 3}) scale(${sb})`} dangerouslySetInnerHTML={{ __html: toSvg(bush(b.stage, 0, seedOf(b.id))) }} />
+        <g key={b.id} transform={`translate(${x0 + 12 + BUSH_W * sb * (i + 0.5)} ${y - h + 3}) scale(${sb})`} dangerouslySetInnerHTML={{ __html: toSvg(bush(b.stage, b.harvest, seedOf(b.id))) }} />
       ))}
       {bushes.length > max && (
         <text x={x1 - 4} y={y - h - 40 * sb} textAnchor="end" fontSize={11.5} fill="var(--faint)">
@@ -114,6 +116,7 @@ function useSize() {
 
 interface Props {
   shelves: Shelf[];
+  onSell: (sphereId: string) => void;
   focus: string | null;
   onGoal: (id: string) => void;
   onShelf: (id: string) => void;
@@ -171,7 +174,7 @@ function All({ shelves, onGoal, onShelf, onPlant, w, h }: Props & { w: number; h
             )}
             {nb > 0 && <BushBox bushes={sh.bushes} x1={w} y={shelfY} sb={sb} max={4} />}
             {/* нажатие на полку — она крупно */}
-            <Plank y={shelfY} w={w} label={sh.name} sub={sh.today} onClick={() => onShelf(sh.id)} />
+            <Plank y={shelfY} w={w} label={sh.name} sub={subOf(sh)} onClick={() => onShelf(sh.id)} />
           </g>
         );
       })}
@@ -180,7 +183,7 @@ function All({ shelves, onGoal, onShelf, onPlant, w, h }: Props & { w: number; h
 }
 
 /** Одна полка крупно: цели рядами, внизу — грядка правил целиком. */
-function One({ shelf, onGoal, onPlant, w, h }: Props & { shelf: Shelf; w: number; h: number }) {
+function One({ shelf, onGoal, onPlant, onSell, w, h }: Props & { shelf: Shelf; w: number; h: number }) {
   const sMax = 0.85;
   const per = Math.max(1, Math.floor(w / Math.max(SLOT_MIN, 230 * sMax)));
   const rows: GoalView[][] = [];
@@ -199,7 +202,7 @@ function One({ shelf, onGoal, onPlant, w, h }: Props & { shelf: Shelf; w: number
         return (
           <g key={i}>
             <Pots goals={goals} shelfY={shelfY} top={top} slot={w / per} s={s} color={shelf.pot} onGoal={onGoal} />
-            <Plank y={shelfY} w={w} label={i === 0 ? shelf.name : undefined} sub={i === 0 ? shelf.today : undefined} />
+            <Plank y={shelfY} w={w} label={i === 0 ? shelf.name : undefined} sub={i === 0 ? subOf(shelf) : undefined} />
           </g>
         );
       })}
@@ -211,13 +214,22 @@ function One({ shelf, onGoal, onPlant, w, h }: Props & { shelf: Shelf; w: number
               {ru.greenhouse.plant}
             </tspan>
           </text>
-          <Plank y={rowH - PLANK - 4} w={w} label={shelf.name} sub={shelf.today} />
+          <Plank y={rowH - PLANK - 4} w={w} label={shelf.name} sub={subOf(shelf)} />
         </g>
       )}
       {bedH > 0 && (
         <g>
           <text x={0} y={total - bedH + 22} fontSize={12.5} fill="var(--faint)">
             {ru.greenhouse.bed(shelf.bushes.length)}
+            {shelf.unsold > 0 && (
+              <>
+                {' · '}
+                {ru.eco.harvest(shelf.unsold)}{' '}
+                <tspan fill="var(--accent)" fontWeight={500} className="cursor-pointer" onClick={() => onSell(shelf.id)}>
+                  {ru.eco.sell}
+                </tspan>
+              </>
+            )}
           </text>
           <BushBox bushes={shelf.bushes} x1={24 + nb * BUSH_W} y={total - 12} sb={1} max={bushPer} />
         </g>

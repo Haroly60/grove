@@ -4,7 +4,8 @@ import { uuidv7 } from './core/ids.ts';
 import type { Value } from './core/oplog.ts';
 import { DEFAULT_MAX_EXPERIMENTS, queueEnd, queueFront, TEMPLATES, type Status } from './core/rules.ts';
 import { connect } from './db/connect.ts';
-import type { Application, Check, Grove, Intention, Item, Note, OptionRow, Problem, Rule, Slice, Sphere, Task } from './db/grove.ts';
+import type { Application, Check, Feeding, Grove, Intention, Item, Note, OptionRow, Problem, Rule, Sale, Slice, Sphere, Task } from './db/grove.ts';
+import { economy, feedCost } from './core/economy.ts';
 import { DEFAULT_CAPACITY, type Capacity } from './core/plan.ts';
 import { checkId, type Answer, type Reason } from './core/checks.ts';
 import { REVIEW_DEFAULT_DAY } from './core/review.ts';
@@ -52,6 +53,8 @@ interface AppState {
   problems: Problem[];
   options: OptionRow[];
   applications: Application[];
+  sales: Sale[];
+  feedings: Feeding[];
   bedtime: string;
   /** записи, о которых сказали «Это новое» — им не показываем «похоже» */
   markedNew: string[];
@@ -108,6 +111,10 @@ interface AppState {
   setReminders(r: Partial<ReminderSettings>): Promise<void>;
   saveTask(d: TaskDraft, id?: string): Promise<boolean>;
   toggleSlice(id: string, day: string | null): Promise<void>;
+  /** рынок (§15.2): продать урожай направлений по сегодня */
+  sell(sphereIds: string[]): Promise<void>;
+  /** подкормить цель: уровень пышности за удобрение её направления */
+  feed(taskId: string): Promise<void>;
   shiftTask(id: string, personalDue: string): Promise<void>;
   deleteTask(id: string): Promise<void>;
   setCapacity(c: Capacity): Promise<void>;
@@ -188,6 +195,8 @@ export const useApp = create<AppState>((set, get) => {
     problems: [],
     options: [],
     applications: [],
+    sales: [],
+    feedings: [],
     bedtime: '23:30',
     markedNew: [],
     syncDir: null,
@@ -246,6 +255,7 @@ export const useApp = create<AppState>((set, get) => {
         g.getMeta('reminders'),
       ]);
       const [df, tasks, slices, capacity] = await Promise.all([g.getMeta('day_focus'), g.tasks(), g.slices(), g.getMeta('capacity')]);
+      const [sales, feedings] = await Promise.all([g.sales(), g.feedings()]);
       const [problems, options, applications, bedtime, later, markedNew, reviewDay, reviewDone, syncDir, syncLast] = await Promise.all([g.problems(), g.options(), g.applications(), g.getMeta('bedtime'), g.getMeta('problem_later'), g.getMeta('marked_new'), g.getMeta('review_day'), g.getMeta('review_done'), g.getMeta('sync_dir'), g.getMeta('sync_last')]);
       const live = new Set(spheres.map((s) => s.id));
       const liveTasks = tasks.filter((t) => live.has(t.sphere_id));
@@ -257,6 +267,8 @@ export const useApp = create<AppState>((set, get) => {
         problems,
         options,
         applications,
+        sales,
+        feedings,
         bedtime: bedtime ?? '23:30',
         markedNew: markedNew ? JSON.parse(markedNew) : [],
         reviewDay: reviewDay ? Number(reviewDay) : REVIEW_DEFAULT_DAY,
@@ -513,7 +525,43 @@ export const useApp = create<AppState>((set, get) => {
     },
 
     async toggleSlice(id, day) {
-      await run((g) => g.change('slices', id, { done_day: day }));
+      const coins = () => {
+        const x = get();
+        return economy(x.rules, x.checks, x.tasks, x.slices, x.sales, x.feedings).coins;
+      };
+      const before = coins();
+      const ok = await run((g) => g.change('slices', id, { done_day: day }));
+      // Видно, что сделанное дало: «+4 монеты» (а за последнюю задачу — и бонус цели).
+      const gain = coins() - before;
+      if (ok && gain > 0) get().say(ru.eco.earned(gain));
+    },
+
+    async sell(sphereIds) {
+      const day = today();
+      const ids = sphereIds.map((s) => `sale:${s}:${day}`);
+      const ok = await run(async (g) => {
+        for (const [i, s] of sphereIds.entries()) await g.upsert('sales', ids[i], { sphere_id: s, day, deleted: 0 });
+      });
+      if (ok)
+        get().say(ru.eco.sold, async () => {
+          for (const id of ids) await get().grove!.change('sales', id, { deleted: 1 });
+          await get().reload();
+        });
+    },
+
+    async feed(taskId) {
+      const x = get();
+      const t = x.tasks.find((t) => t.id === taskId);
+      if (!t) return;
+      const total = x.slices.filter((s) => s.task_id === taskId).length;
+      const amount = feedCost(total);
+      const have = economy(x.rules, x.checks, x.tasks, x.slices, x.sales, x.feedings).spheres.get(t.sphere_id)?.fertilizer ?? 0;
+      if (have < amount) return;
+      let fid = '';
+      const ok = await run(async (g) => {
+        fid = await g.create('feedings', { task_id: taskId, sphere_id: t.sphere_id, amount, day: today() });
+      });
+      if (ok) get().say(ru.eco.fed, () => get().grove!.change('feedings', fid, { deleted: 1 }).then(get().reload));
     },
 
     async shiftTask(id, personalDue) {

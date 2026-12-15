@@ -15,7 +15,9 @@ import {
   type TaskLike,
 } from '../core/plan.ts';
 import { grownSpecies, plantable } from '../core/greenhouse.ts';
-import { bounds, speciesById, speciesOfMonth, STAGES, toSvg, tree, TREE_MIN_TASKS } from '../core/plant.ts';
+import { bounds, MAX_LUSH, speciesById, speciesOfMonth, STAGES, toSvg, tree, TREE_MIN_TASKS } from '../core/plant.ts';
+import { feedCost, lushOf } from '../core/economy.ts';
+import { useEco } from './useEco.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp, type TaskDraft } from '../store.ts';
 import { Act, CheckDot, Chip, DateField, inputCls, Modal, Primary, Quiet } from './kit.tsx';
@@ -27,8 +29,8 @@ const DRAFT = '__draft__';
 const numOrNull = (v: string) => (v.trim() === '' ? null : Math.max(0, Math.round(Number(v))) || null);
 
 /** Взрослое дерево выбранного вида — чтобы выбор был не по названию. */
-function SpeciesPreview({ id }: { id: string }) {
-  const polys = tree(speciesById(id), STAGES, 0, 7);
+function SpeciesPreview({ id, lush }: { id: string; lush: number }) {
+  const polys = tree(speciesById(id), STAGES, lush, 7);
   const b = bounds(polys);
   return (
     <svg viewBox={`${b.x0 - 4} ${b.y0 - 4} ${b.x1 - b.x0 + 8} ${b.y1 - b.y0 + 8}`} className="h-[72px] w-[64px] shrink-0" aria-hidden dangerouslySetInnerHTML={{ __html: toSvg(polys) }} />
@@ -64,6 +66,12 @@ export function TaskDialog({ id, sphereId }: { id?: string; sphereId?: string })
   const kinds = plantable(month, grown, d.species);
   const species = d.species ?? speciesOfMonth(month).id;
   const isTree = d.steps.filter((x) => x.title.trim()).length >= TREE_MIN_TASKS;
+  // Пышность (§15.2): удобрение направления цели, уровень стоит столько, сколько задач.
+  const eco = useEco();
+  const lush = task ? lushOf(eco.fedByTask.get(task.id) ?? 0, mine.length) : 0;
+  const cost = feedCost(mine.length);
+  const have = task ? (eco.spheres.get(task.sphere_id)?.fertilizer ?? 0) : 0;
+  const sphereName = st.spheres.find((s) => s.id === task?.sphere_id)?.name ?? '';
   const set = (p: Partial<TaskDraft>) => setD((x) => ({ ...x, ...p }));
 
   const stepsSum = d.steps.reduce((a, s) => a + (s.estimate_min ?? 0), 0);
@@ -288,8 +296,24 @@ export function TaskDialog({ id, sphereId }: { id?: string; sphereId?: string })
                   </Chip>
                 ))}
               </div>
+              {task && mine.length >= TREE_MIN_TASKS && (
+                <div className="mt-4">
+                  <div className="text-sm">
+                    <span className="text-muted">{ru.eco.lush(lush, MAX_LUSH)}</span>
+                    {lush < MAX_LUSH && have >= cost && (
+                      <>
+                        {' · '}
+                        <Act onClick={() => void st.feed(task.id)}>{ru.eco.feed(cost)}</Act>
+                      </>
+                    )}
+                  </div>
+                  <p className="mt-1 text-sm text-faint">
+                    {lush >= MAX_LUSH ? ru.eco.feedFull : have < cost ? ru.eco.feedNeed(cost, have, sphereName) : ru.eco.lushWhy}
+                  </p>
+                </div>
+              )}
             </div>
-            <SpeciesPreview id={species} />
+            <SpeciesPreview id={species} lush={lush} />
           </div>
         )}
 

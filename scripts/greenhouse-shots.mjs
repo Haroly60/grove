@@ -41,6 +41,11 @@ await rule(son, 'без кофе после 14', 'habit', 25);
 await rule(work, 'план на день', 'experiment', 4);
 await rule(health, 'вода и приседания', 'experiment', 22);
 await rule(health, 'прогулка', 'experiment', 1);
+// M11: урожай «Здоровья» до 10-го продан → удобрение; «Форма» подкормлена на 2 уровня (по 12)
+await g.upsert('sales', `sale:${health}:${addDays(TODAY, -6)}`, { sphere_id: health, day: addDays(TODAY, -6) });
+await g.upsert('sales', `sale:${son}:${addDays(TODAY, -20)}`, { sphere_id: son, day: addDays(TODAY, -20) });
+const fit = (await g.tasks()).find((t) => t.title === 'Привести себя в форму');
+await g.create('feedings', { task_id: fit.id, sphere_id: health, amount: 12, day: addDays(TODAY, -5) });
 
 process.env.GROVE_DEV_DB = path;
 const server = await createServer({ server: { port: 1441, strictPort: false }, logLevel: 'error' });
@@ -63,6 +68,10 @@ await shot('gh-1000', 1000, 640);
 await shot('gh-shelf-work', 1280, 800, (p) => p.locator('svg text', { hasText: 'Работа' }).first().click());
 await shot('gh-shelf-health-1000', 1000, 640, (p) => p.locator('svg text', { hasText: 'Здоровье' }).first().click());
 await shot('goal-dialog', 1280, 800, (p) => p.locator('svg g title', { hasText: 'Привести себя в форму' }).locator('..').click());
+await shot('goal-feed', 1280, 800, async (p) => {
+  await p.locator('svg g title', { hasText: 'Привести себя в форму' }).locator('..').click();
+  await p.getByText(/Пышность/).scrollIntoViewIfNeeded();
+});
 await shot('goal-repeat', 1280, 800, async (p) => {
   await p.locator('nav').getByRole('button', { name: 'Цели' }).click();
   await p.getByRole('button', { name: 'Посадить цель' }).first().click();
@@ -71,6 +80,11 @@ await shot('goal-repeat', 1280, 800, async (p) => {
   await p.getByPlaceholder('Что повторять').fill('Пробежка');
   await p.getByRole('button', { name: 'через день' }).click();
 });
+await shot('review-market', 1280, 800, async (p) => {
+  await p.locator('nav').getByRole('button', { name: 'Итоги' }).click();
+  await p.getByRole('button', { name: 'Обзор недели', exact: true }).click();
+});
+await shot('shelf-sleep-market', 1280, 800, (p) => p.locator('svg text', { hasText: 'Сон' }).first().click());
 await shot('goals-list', 1280, 800, (p) => p.locator('nav').getByRole('button', { name: 'Цели' }).click());
 await browser.close();
 await server.close();

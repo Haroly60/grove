@@ -6,6 +6,7 @@ import { ru } from '../i18n/ru.ts';
 import { useApp } from '../store.ts';
 import { Act, Quiet } from '../ui/kit.tsx';
 import { Greenhouse } from '../ui/Greenhouse.tsx';
+import { useEco } from '../ui/useEco.ts';
 import { useToday } from '../ui/useToday.ts';
 
 function dateLine(now: Date): string {
@@ -14,12 +15,13 @@ function dateLine(now: Date): string {
 }
 
 export function TreePage() {
-  const { spheres, rules, focus, setFocus, open } = useApp();
+  const { spheres, rules, focus, setFocus, open, sell } = useApp();
+  const eco = useEco();
   const checks = useApp((s) => s.checks);
   const tasks = useApp((s) => s.tasks);
   const slices = useApp((s) => s.slices);
   const today = useToday();
-  const shelves = useMemo(() => greenhouse(spheres, tasks, slices, rules, checks, today), [spheres, tasks, slices, rules, checks, today]);
+  const shelves = useMemo(() => greenhouse(spheres, tasks, slices, rules, checks, today, eco), [spheres, tasks, slices, rules, checks, today, eco]);
   const sphere = focus ? spheres.find((s) => s.id === focus) : undefined;
 
   useEffect(() => {
@@ -38,7 +40,12 @@ export function TreePage() {
           <div className="text-sm text-faint">{sphere ? ru.tree.sphere : dateLine(new Date())}</div>
           <h1 className="mt-1 text-2xl font-semibold tracking-[-0.01em]">{sphere ? sphere.name : ru.greenhouse.title}</h1>
         </div>
-        {sphere && <Quiet onClick={() => setFocus(null)}>← {ru.tree.back}</Quiet>}
+        <div className="flex items-center gap-5">
+          <span className="text-sm text-muted" title={ru.eco.coinsWhy}>
+            {ru.eco.coins} <span className="font-medium text-fg tabular-nums">{eco.coins}</span>
+          </span>
+          {sphere && <Quiet onClick={() => setFocus(null)}>← {ru.tree.back}</Quiet>}
+        </div>
       </header>
       <div className="absolute top-24 right-8 bottom-6 left-8">
         {spheres.length ? (
@@ -48,6 +55,7 @@ export function TreePage() {
             onGoal={(id) => open({ kind: 'task', id })}
             onShelf={(id) => setFocus(focus === id ? null : id)}
             onPlant={(id) => open({ kind: 'task', sphereId: id })}
+            onSell={(id) => void sell([id])}
           />
         ) : (
           <p className="text-muted">

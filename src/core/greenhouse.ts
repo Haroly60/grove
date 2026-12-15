@@ -1,6 +1,7 @@
 // Данные теплицы (SPEC §15.4): полка на направление — горшки целей и ящик кустов-правил.
 import { addDays } from './checks.ts';
 import { sphereStates } from './garden.ts';
+import { lushOf, type Economy } from './economy.ts';
 import type { CheckLike } from './checks.ts';
 import type { RuleLike } from './rules.ts';
 import type { SliceLike, TaskLike } from './plan.ts';
@@ -18,6 +19,8 @@ export interface GoalView {
   species: string;
   due: string | null;
   finished: boolean;
+  /** пышность 0…3 — от удобрения (§15.2), только у деревьев */
+  lush: number;
 }
 
 export interface Shelf {
@@ -27,7 +30,10 @@ export interface Shelf {
   dormant: boolean;
   pot: string;
   goals: GoalView[];
-  bushes: { id: string; stage: number; keptToday: boolean }[];
+  /** harvest — непроданные плоды на кусте */
+  bushes: { id: string; stage: number; keptToday: boolean; harvest: number }[];
+  unsold: number;
+  fertilizer: number;
 }
 
 /** Сделанная цель стоит на полке ещё столько дней, потом уходит в «Сделанные» (до сада M12). */
@@ -55,7 +61,7 @@ export function plantable(month: number, grown: string[], current?: string | nul
 }
 
 /** Цель → её растение: дерево (от 3 задач) или цветок, стадия, вид. Без задач — null. */
-export function goalView(t: GoalLike, slices: SliceLike[]): GoalView | null {
+export function goalView(t: GoalLike, slices: SliceLike[], fed = 0): GoalView | null {
   const mine = slices.filter((x) => x.task_id === t.id);
   if (!mine.length) return null;
   const done = mine.filter((x) => x.done_day).length;
@@ -70,6 +76,7 @@ export function goalView(t: GoalLike, slices: SliceLike[]): GoalView | null {
     species: speciesOfGoal(t),
     due: t.personal_due,
     finished: done === mine.length,
+    lush: kind === 'tree' ? lushOf(fed, mine.length) : 0,
   };
 }
 
@@ -80,6 +87,7 @@ export function greenhouse(
   rules: RuleLike[],
   checks: CheckLike[],
   today: string,
+  eco?: Economy,
 ): Shelf[] {
   const branches = sphereStates(spheres, rules, checks, today);
   const since = addDays(today, -(FINISHED_DAYS - 1));
@@ -89,7 +97,7 @@ export function greenhouse(
     const goals = tasks
       .filter((t) => t.sphere_id === s.id)
       .map((t) => {
-        const g = goalView(t, slices);
+        const g = goalView(t, slices, eco?.fedByTask.get(t.id) ?? 0);
         if (!g) return null;
         // сделанная уходит с полки через FINISHED_DAYS
         if (g.finished && !slices.some((x) => x.task_id === t.id && x.done_day && x.done_day >= since)) return null;
@@ -105,7 +113,9 @@ export function greenhouse(
       dormant: b.dormant,
       pot: POT_COLORS[i % POT_COLORS.length],
       goals,
-      bushes: b.rules.map((r) => ({ id: r.id, stage: r.stage, keptToday: r.keptToday })),
+      bushes: b.rules.map((r) => ({ id: r.id, stage: r.stage, keptToday: r.keptToday, harvest: eco?.unsoldByRule.get(r.id) ?? 0 })),
+      unsold: eco?.spheres.get(s.id)?.unsold ?? 0,
+      fertilizer: eco?.spheres.get(s.id)?.fertilizer ?? 0,
     };
   });
   return shelves.reverse();

@@ -2,6 +2,8 @@
 import { useMemo } from 'react';
 import { REASON_TEXT } from '../core/checks.ts';
 import { weekReview } from '../core/review.ts';
+import { saleOffer } from '../core/economy.ts';
+import { useEco } from './useEco.ts';
 import { dayKey } from '../core/day.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp } from '../store.ts';
@@ -25,8 +27,12 @@ export function ReviewDialog({ day }: { day: string }) {
       }),
     [st.spheres, st.rules, st.checks, st.notes, day],
   );
+  const eco = useEco();
+  // Рынок (§15.2): урожай всех направлений одной строкой и одной кнопкой.
+  const offer = saleOffer(eco, st.spheres.map((s) => s.id));
+  const nameOf = (id: string) => st.spheres.find((s) => s.id === id)?.name ?? '';
   const noteById = new Map(st.notes.map((n) => [n.id, n]));
-  const quiet = !data.branches.length && !data.reasons.length && !data.ended.length && !data.repeats.length;
+  const quiet = !offer.fruits && !data.branches.length && !data.reasons.length && !data.ended.length && !data.repeats.length;
   const same = data.from.slice(0, 7) === data.to.slice(0, 7);
 
   const done = async () => {
@@ -49,6 +55,17 @@ export function ReviewDialog({ day }: { day: string }) {
     >
       <div className="flex flex-col gap-7">
         {quiet && <p className="text-muted">{ru.review.quiet}</p>}
+
+        {offer.fruits > 0 && (
+          <section>
+            <SectionHead title={ru.eco.market} />
+            <p>
+              {ru.eco.offer(offer.by.map((x) => `${nameOf(x.id)} ${x.fruits}`).join(', '), offer.fertilizer, offer.coins)}{' '}
+              <Act onClick={() => void st.sell(offer.by.map((x) => x.id))}>{ru.eco.sell}</Act>
+            </p>
+            <p className="mt-1 text-sm text-muted">{ru.eco.marketHint}</p>
+          </section>
+        )}
 
         {data.branches.length > 0 && (
           <section>

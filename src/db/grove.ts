@@ -113,6 +113,22 @@ export interface Application {
   deleted: number;
 }
 
+export interface Sale {
+  id: string;
+  sphere_id: string;
+  day: string;
+  deleted: number;
+}
+
+export interface Feeding {
+  id: string;
+  task_id: string;
+  sphere_id: string;
+  amount: number;
+  day: string;
+  deleted: number;
+}
+
 export type Item = { op: 'create' | 'change'; entity: Entity; id: string; fields: Record<string, Value> };
 
 export interface Grove {
@@ -132,6 +148,8 @@ export interface Grove {
   problems(): Promise<Problem[]>;
   options(): Promise<OptionRow[]>;
   applications(): Promise<Application[]>;
+  sales(): Promise<Sale[]>;
+  feedings(): Promise<Feeding[]>;
   slices(): Promise<Slice[]>;
   intentions(): Promise<Intention[]>;
   /** Создать или обновить запись с известным id (отметка за день). */
@@ -251,6 +269,12 @@ export async function openGrove(db: Db, clock: () => number = Date.now): Promise
     },
     applications() {
       return db.select<Application>(`SELECT * FROM applications WHERE deleted = 0 ORDER BY day`);
+    },
+    sales() {
+      return db.select<Sale>(`SELECT * FROM sales WHERE deleted = 0 ORDER BY day`);
+    },
+    feedings() {
+      return db.select<Feeding>(`SELECT * FROM feedings WHERE deleted = 0 ORDER BY day`);
     },
     checks() {
       return db.select<Check>(`SELECT * FROM checks WHERE deleted = 0 ORDER BY day`);
