@@ -13,6 +13,21 @@ pub const DEFAULT_HOTKEY: &str = "Ctrl+Alt+Space";
 
 struct HasTray(bool);
 
+/// Закрытие главного окна: в трей или выход (meta `close_to_tray`, Настройки).
+/// По умолчанию: Windows — в трей (напоминания), Linux — выход: трей «создаётся» и без хоста
+/// в панели (niri, DMS), и спрятанное окно потом не вернуть.
+fn close_to_tray(app: &AppHandle) -> bool {
+    if !app.state::<HasTray>().0 {
+        return false;
+    }
+    let v = app.state::<db::Store>().0.lock().ok().and_then(|c| db::meta(&c, "close_to_tray"));
+    match v.as_deref() {
+        Some("1") => true,
+        Some("0") => false,
+        _ => cfg!(windows),
+    }
+}
+
 /// Окно быстрой записи создаётся скрытым при старте: показать готовое окно быстрее, чем создать.
 fn show_capture(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("capture") {
@@ -165,10 +180,10 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|w, ev| {
-            // Закрыли главное окно: есть трей — прячемся туда (напоминания продолжают работать), нет — выходим.
+            // Закрыли главное окно: в трей (напоминания продолжают работать) или выход — по настройке.
             if w.label() == "main" {
                 if let WindowEvent::CloseRequested { api, .. } = ev {
-                    if w.app_handle().state::<HasTray>().0 {
+                    if close_to_tray(w.app_handle()) {
                         api.prevent_close();
                         let _ = w.hide();
                     } else {

@@ -280,10 +280,21 @@ function CapacitySection() {
 function Reminders() {
   const { reminders, setReminders, bedtime, setBedtime } = useApp();
   const [auto, setAuto] = useState<boolean | null>(null);
+  const grove = useApp((s) => s.grove);
+  // null — не Tauri; по умолчанию как в lib.rs: Windows — в трей, остальные — выход
+  const [tray, setTray] = useState<boolean | null>(null);
   useEffect(() => {
     if (!isTauri()) return;
     void import('@tauri-apps/plugin-autostart').then((a) => a.isEnabled()).then(setAuto, () => setAuto(null));
-  }, []);
+    void Promise.all([
+      import('@tauri-apps/api/core').then(({ invoke }) => invoke<{ os: string }>('platform')),
+      grove?.getMeta('close_to_tray'),
+    ]).then(([p, v]) => setTray(v == null ? p.os === 'windows' : v === '1'), () => setTray(null));
+  }, [grove]);
+  const setClose = async (on: boolean) => {
+    await grove?.setMeta('close_to_tray', on ? '1' : '0');
+    setTray(on);
+  };
   const toggle = async (on: boolean) => {
     const a = await import('@tauri-apps/plugin-autostart');
     await (on ? a.enable() : a.disable());
@@ -334,6 +345,18 @@ function Reminders() {
             </span>
           </div>
           <p className="text-sm text-muted">{ru.reminders.autostartHint}</p>
+        </>
+      )}
+      {tray != null && (
+        <>
+          <div className="mt-4 flex min-h-14 items-center justify-between gap-4">
+            <span>{ru.reminders.onClose}</span>
+            <span className="flex gap-2">
+              <Chip on={!tray} onClick={() => void setClose(false)}>{ru.reminders.closeQuit}</Chip>
+              <Chip on={tray} onClick={() => void setClose(true)}>{ru.reminders.closeTray}</Chip>
+            </span>
+          </div>
+          <p className="text-sm text-muted">{ru.reminders.onCloseHint}</p>
         </>
       )}
     </section>
