@@ -34,6 +34,7 @@ export function RuleDialog({ id, sphereId, noteId }: { id?: string; sphereId?: s
     why: rule?.why ?? '',
     per_week: rule?.per_week ?? null,
     rhythm_min: rule?.rhythm_min ?? null,
+    per_day: rule?.per_day ?? null,
   }));
   const plan = planStart(st.rules.filter((r) => r.id !== id), st.maxExp);
   const [start, setStart] = useState<Start>(plan.kind === 'ok' ? 'experiment' : 'queue');
@@ -158,6 +159,23 @@ export function RuleDialog({ id, sphereId, noteId }: { id?: string; sphereId?: s
           <span className="mb-2 block text-sm text-muted">{ru.rule.why}</span>
           <input className={inputCls} value={d.why} placeholder={ru.rule.whyPlaceholder} onChange={(e) => set({ why: e.target.value })} />
         </label>
+
+        <div>
+          <div className="mb-2 flex justify-between text-sm text-muted">
+            <span>{ru.perDay.title}</span>
+            <span className="text-faint">{ru.perDay.hint}</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Chip on={!d.per_day} onClick={() => set({ per_day: null })}>
+              {ru.perDay.once}
+            </Chip>
+            {[2, 3, 4, 5, 6, 8].map((n) => (
+              <Chip key={n} on={d.per_day === n} onClick={() => set({ per_day: n })}>
+                {n}
+              </Chip>
+            ))}
+          </div>
+        </div>
 
         <div>
           <div className="mb-2 flex justify-between text-sm text-muted">

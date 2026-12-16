@@ -9,6 +9,18 @@ import { ru } from '../i18n/ru.ts';
 
 const PLANK = 24; // передняя доска полки с подписью направления
 const PLATE_H = 38;
+const LINE_H = 15;
+/** Название на табличке — в одну-две строки по словам; не влезло и в две — многоточие. */
+export function plateLines(title: string, w: number): string[] {
+  const max = Math.max(4, Math.floor((w - 16) / 7.3));
+  if (title.length <= max) return [title];
+  const words = title.split(/\s+/);
+  let a = '';
+  while (words.length && (a ? a + ' ' + words[0] : words[0]).length <= max) a = a ? a + ' ' + words.shift() : words.shift()!;
+  if (!a) a = words.shift()!.slice(0, max); // одно длинное слово
+  return [a, cut(words.join(' '), max)].filter(Boolean);
+}
+const plateH = (lines: number) => PLATE_H + (lines - 1) * LINE_H;
 const BUSH_W = 76;
 const SLOT_MIN = 146; // ширина места под горшок — по табличке
 
@@ -21,7 +33,7 @@ const cut = (s: string, max: number) => (s.length <= max ? s : s.slice(0, Math.m
 /** Масштаб растений, чтобы самое высокое с табличкой влезло в ряд высотой rowH. */
 function scaleFor(goals: GoalView[], rowH: number, max: number): number {
   const tallest = Math.max(120, ...goals.map(heightOf));
-  return Math.min(max, (rowH - PLANK - PLATE_H - 14) / (tallest + POT_H));
+  return Math.min(max, (rowH - PLANK - plateH(2) - 14) / (tallest + POT_H));
 }
 
 /** Внешний вид из магазина (M13): горшок и украшение по направлениям, табличка и фон — общие. */
@@ -34,14 +46,21 @@ export interface Look {
 
 export function Plate({ g, x, y, w, look }: { g: GoalView; x: number; y: number; w: number; look: PlateItem }) {
   const custom = look.id !== 'plate.default';
+  const lines = plateLines(g.title, w);
+  const dy = (lines.length - 1) * LINE_H;
   return (
     <g>
-      <rect x={x - w / 2} y={y} width={w} height={PLATE_H} rx={look.hole ? 3 : 6} fill={look.bg} stroke={look.line} strokeWidth={look.id === 'plate.chalk' ? 3 : 1} />
-      {look.hole && <circle cx={x - w / 2 + 9} cy={y + PLATE_H / 2} r={2.5} fill="var(--bg)" />}
+      <title>{g.title}</title>
+      <rect x={x - w / 2} y={y} width={w} height={plateH(lines.length)} rx={look.hole ? 3 : 6} fill={look.bg} stroke={look.line} strokeWidth={look.id === 'plate.chalk' ? 3 : 1} />
+      {look.hole && <circle cx={x - w / 2 + 9} cy={y + plateH(lines.length) / 2} r={2.5} fill="var(--bg)" />}
       <text x={x} y={y + 16} textAnchor="middle" fontSize={13} fontWeight={500} fill={look.fg}>
-        {cut(g.title, Math.floor((w - 16) / 7.3))}
+        {lines.map((l, i) => (
+          <tspan key={i} x={x} dy={i ? LINE_H : 0}>
+            {l}
+          </tspan>
+        ))}
       </text>
-      <text x={x} y={y + 31} textAnchor="middle" fontSize={11.5} fill={g.finished && !custom ? 'var(--accent)' : look.muted}>
+      <text x={x} y={y + 31 + dy} textAnchor="middle" fontSize={11.5} fill={g.finished && !custom ? 'var(--accent)' : look.muted}>
         {g.finished ? ru.greenhouse.done : ru.greenhouse.progress(g.done, g.total)}
       </text>
     </g>
@@ -105,7 +124,7 @@ function Pots({ goals, shelfY, top, slot, s, pot: pl, plate, onGoal }: { goals: 
             <title>{g.title}</title>
             <rect x={x - slot / 2 + 4} y={top} width={slot - 8} height={shelfY - top} fill="transparent" />
             <g transform={`translate(${x} ${groundY}) scale(${ps})`} dangerouslySetInnerHTML={{ __html: toSvg(plant) + toSvg(pot(pl.color, pw, pl.style)) }} />
-            <Plate g={g} x={x} y={Math.max(top + 2, plantTop - PLATE_H - 8)} w={slot - 14} look={plate} />
+            <Plate g={g} x={x} y={Math.max(top + 2, plantTop - plateH(plateLines(g.title, slot - 14).length) - 8)} w={slot - 14} look={plate} />
           </g>
         );
       })}

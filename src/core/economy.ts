@@ -72,9 +72,11 @@ export interface SphereEco {
 }
 
 export interface Economy {
+  /**
+   * Монеты = заработано − потрачено. Может быть меньше нуля: задачу сняли с выполненных после покупки
+   * (защита от накрутки — монеты за снятое уходят) или покупки на двух устройствах сразу.
+   */
   coins: number;
-  /** траты больше заработанного (покупки на двух устройствах одновременно) — новые монеты сначала закроют её */
-  debt: number;
   spheres: Map<string, SphereEco>;
   /** непроданные плоды по правилам — для кустов */
   unsoldByRule: Map<string, number>;
@@ -84,8 +86,7 @@ export interface Economy {
 
 /**
  * Балансы из записей. `spent` — траты монет (магазин, M13).
- * Удобрение и монеты не уходят в минус на экране: одновременные траты на двух устройствах — редкость,
- * следующие продажи покроют.
+ * Удобрение не уходит в минус (подкормки на двух устройствах — редкость), монеты — могут (см. coins).
  */
 export function economy(
   rules: RuleLike[],
@@ -144,7 +145,7 @@ export function economy(
     if (mine.every((x) => x.done_day)) coins += Math.ceil(earned * RATES.bonusShare);
   }
 
-  return { coins: Math.max(0, coins - spent), debt: Math.max(0, spent - coins), spheres, unsoldByRule, fedByTask };
+  return { coins: coins - spent, spheres, unsoldByRule, fedByTask };
 }
 
 /** Что даст продажа урожая направлений: для строки рынка. */

@@ -41,6 +41,7 @@ export interface Rule {
   created_at: number;
   /** ритм (§16.3): раз в неделю и минут за раз; null — обычное правило */
   per_week: number | null;
+  per_day: number | null;
   rhythm_min: number | null;
   deleted: number;
 }
@@ -62,6 +63,8 @@ export interface Check {
   answer: 'yes' | 'partial' | 'no' | 'na';
   reason: 'tired' | 'forgot' | 'no_time' | 'didnt_want' | 'circumstances' | 'other' | null;
   reason_text: string;
+  /** привычка с количеством: сколько раз за день */
+  amount: number | null;
   deleted: number;
 }
 

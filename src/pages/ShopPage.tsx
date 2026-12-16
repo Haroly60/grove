@@ -111,7 +111,7 @@ export function ShopPage() {
             {ru.eco.coins} <span className="font-medium text-fg tabular-nums">{eco.coins}</span>
           </span>
         </div>
-        {eco.debt > 0 && <p className="mt-3 rounded-lg bg-surface px-4 py-3 text-sm text-muted">{ru.shop.debt(eco.debt)}</p>}
+        {eco.coins < 0 && <p className="mt-3 rounded-lg bg-surface px-4 py-3 text-sm text-muted">{ru.shop.debt}</p>}
         {spheres.length > 0 && (
           <div className="mt-6 flex flex-wrap items-center gap-2">
             <span className="mr-1 text-sm text-muted">{ru.shop.sphere}</span>

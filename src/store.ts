@@ -8,7 +8,7 @@ import type { Aim, Application, Check, Feeding, Grove, Intention, Item, Look, No
 import { itemById, lookKey, purchaseId, spentOf, type Kind } from './core/shop.ts';
 import { economy, feedCost } from './core/economy.ts';
 import { DEFAULT_CAPACITY, type Capacity } from './core/plan.ts';
-import { checkId, type Answer, type Reason } from './core/checks.ts';
+import { answerOfAmount, checkId, type Answer, type Reason } from './core/checks.ts';
 import { REVIEW_DEFAULT_DAY } from './core/review.ts';
 import type { ExportDoc } from './core/transfer.ts';
 import { DEFAULT_REMINDERS, type ReminderSettings } from './core/reminders.ts';
@@ -42,6 +42,8 @@ export interface RuleDraft {
   /** ритм (§16.3): раз в неделю и минут за раз; null — обычное правило */
   per_week?: number | null;
   rhythm_min?: number | null;
+  /** сколько раз в день: «3 стакана воды» */
+  per_day?: number | null;
 }
 
 interface AppState {
@@ -138,6 +140,8 @@ interface AppState {
   addTemplates(indexes: number[]): Promise<boolean>;
 
   answer(targetId: string, day: string, answer: Answer, reason?: Reason | null, reasonText?: string): Promise<boolean>;
+  /** Привычка с количеством: сколько сделано за день (ответ выводится сам). */
+  count(ruleId: string, day: string, amount: number): Promise<boolean>;
   addIntention(text: string, day: string): Promise<void>;
   removeIntention(id: string): Promise<void>;
   skipHint(key: string): Promise<void>;
@@ -464,6 +468,7 @@ export const useApp = create<AppState>((set, get) => {
             why: d.why.trim(),
             per_week: d.per_week ?? null,
             rhythm_min: d.per_week ? (d.rhythm_min ?? null) : null,
+            per_day: d.per_day && d.per_day > 1 ? d.per_day : null,
             version: 1,
             source_note_id: opts.noteId ?? null,
             created_at: Date.now(),
@@ -482,7 +487,7 @@ export const useApp = create<AppState>((set, get) => {
 
     editRule(id, d) {
       return run((g) =>
-        g.change('rules', id, { sphere_id: d.sphere_id, if_text: d.if_text.trim(), then_text: d.then_text.trim(), why: d.why.trim(), per_week: d.per_week ?? null, rhythm_min: d.per_week ? (d.rhythm_min ?? null) : null }),
+        g.change('rules', id, { sphere_id: d.sphere_id, if_text: d.if_text.trim(), then_text: d.then_text.trim(), why: d.why.trim(), per_week: d.per_week ?? null, rhythm_min: d.per_week ? (d.rhythm_min ?? null) : null, per_day: d.per_day && d.per_day > 1 ? d.per_day : null }),
       );
     },
 
@@ -504,6 +509,7 @@ export const useApp = create<AppState>((set, get) => {
               why: d.why.trim(),
               per_week: d.per_week ?? null,
               rhythm_min: d.per_week ? (d.rhythm_min ?? null) : null,
+              per_day: d.per_day && d.per_day > 1 ? d.per_day : null,
               version: old.version + 1,
               prev_id: old.id,
               source_note_id: old.source_note_id,
@@ -561,7 +567,7 @@ export const useApp = create<AppState>((set, get) => {
           op: 'create',
           entity: 'rules',
           id: uuidv7(),
-          fields: { sphere_id: sid, if_text: t.if_text, then_text: t.then_text, why: '', version: 1, created_at: Date.now(), ...status },
+          fields: { sphere_id: sid, if_text: t.if_text, then_text: t.then_text, why: '', version: 1, created_at: Date.now(), per_day: t.per_day ?? null, ...status },
         });
       }
       return run((g) => g.apply(items));
@@ -575,6 +581,24 @@ export const useApp = create<AppState>((set, get) => {
           answer,
           reason: answer === 'no' || answer === 'partial' ? reason : null,
           reason_text: reason === 'other' ? reasonText.trim() : '',
+        }),
+      );
+    },
+
+    count(ruleId, day, amount) {
+      const r = get().rules.find((x) => x.id === ruleId);
+      if (!r?.per_day) return Promise.resolve(false);
+      const n = Math.max(0, Math.min(r.per_day * 3, amount));
+      const answer = answerOfAmount(n, r.per_day);
+      const prev = get().checks.find((c) => c.target_id === ruleId && c.day === day);
+      return run((g) =>
+        g.upsert('checks', checkId(ruleId, day), {
+          target_id: ruleId,
+          day,
+          answer,
+          amount: n,
+          reason: answer === 'yes' ? null : (prev?.reason ?? null),
+          reason_text: answer === 'yes' ? '' : (prev?.reason_text ?? ''),
         }),
       );
     },
@@ -636,10 +660,12 @@ export const useApp = create<AppState>((set, get) => {
         return economy(x.rules, x.checks, x.tasks, x.slices, x.sales, x.feedings, spentOf(x.purchases)).coins;
       };
       const before = coins();
+      const prev = get().slices.find((s) => s.id === id)?.done_day ?? null;
       const ok = await run((g) => g.change('slices', id, { done_day: day }));
-      // Видно, что сделанное дало: «+4 монеты» (а за последнюю задачу — и бонус цели).
+      // Видно, что сделанное дало: «+4 монеты» (а за последнюю задачу — и бонус цели). Нажал случайно — «Отменить».
       const gain = coins() - before;
-      if (ok && gain > 0) get().say(ru.eco.earned(gain));
+      if (ok && gain > 0) get().say(ru.eco.earned(gain), () => get().grove!.change('slices', id, { done_day: prev }).then(get().reload));
+      if (ok && gain < 0) get().say(ru.eco.lost(-gain));
     },
 
     async sell(sphereIds) {

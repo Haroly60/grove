@@ -19,7 +19,7 @@ export const ENTITIES = {
   spheres: ['name', 'position', 'deleted'],
   aims: ['sphere_id', 'title', 'position', 'created_at', 'deleted'],
   notes: ['text', 'kind', 'created_at', 'deleted'],
-  checks: ['target_id', 'day', 'answer', 'reason', 'reason_text', 'deleted'],
+  checks: ['target_id', 'day', 'answer', 'reason', 'reason_text', 'amount', 'deleted'],
   intentions: ['day', 'text', 'position', 'deleted'],
   tasks: ['sphere_id', 'title', 'estimate_min', 'deadline', 'personal_due', 'important', 'created_at', 'species', 'repeat_gap', 'aim_id', 'deleted'],
   slices: ['task_id', 'title', 'estimate_min', 'position', 'done_day', 'due', 'checklist', 'deleted'],
@@ -32,7 +32,7 @@ export const ENTITIES = {
   looks: ['value', 'deleted'],
   rules: [
     'sphere_id', 'if_text', 'then_text', 'why', 'version', 'prev_id', 'status',
-    'queue_pos', 'exp_start', 'exp_days', 'source_note_id', 'created_at', 'per_week', 'rhythm_min', 'deleted',
+    'queue_pos', 'exp_start', 'exp_days', 'source_note_id', 'created_at', 'per_week', 'rhythm_min', 'per_day', 'deleted',
   ],
 } as const;
 

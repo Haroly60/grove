@@ -25,6 +25,33 @@ describe('Сегодня', () => {
     expect(r.items[0].reason).toBe('срок 19.12: осталось 2 ч, свободно 9 ч');
   });
 
+  it('далёкий срок берёт свою долю дня, остальное — другим направлениям (не весь день одной цели)', () => {
+    const r = run({
+      tasks: [
+        task({ id: 'study', personal_due: '2026-12-31' }), // 14 дней, 8 × 45 мин = 6 ч → ≈ 26 мин в день
+        task({ id: 'run', sphere_id: 'health' }),
+        task({ id: 'clean', sphere_id: 'home' }),
+      ],
+      slices: [...sl('study', [45, 45, 45, 45, 45, 45, 45, 45]), ...sl('run', [30, 30, 30]), ...sl('clean', [30, 30])],
+    });
+    const by = (s: string) => r.items.filter((i) => i.sphereId === s).length;
+    expect(r.items[0].taskId).toBe('study');
+    expect(by('health')).toBeGreaterThan(0);
+    expect(by('home')).toBeGreaterThan(0);
+    expect(by('study')).toBeLessThan(4);
+  });
+
+  it('важная цель без срока получает больше, но не весь день', () => {
+    const r = run({
+      tasks: [task({ id: 'imp', important: 1 }), task({ id: 'other', sphere_id: 'health' })],
+      slices: [...sl('imp', [30, 30, 30, 30, 30, 30]), ...sl('other', [30, 30, 30, 30])],
+    });
+    const n = (t: string) => r.items.filter((i) => i.taskId === t).length;
+    expect(r.items[0].taskId).toBe('imp');
+    expect(n('imp')).toBeGreaterThan(n('other'));
+    expect(n('other')).toBeGreaterThan(0);
+  });
+
   it('чередует направления при близком давлении', () => {
     const r = run({
       tasks: [task({ id: 'a', personal_due: '2026-12-20' }), task({ id: 'b', sphere_id: 'health', personal_due: '2026-12-21' })],

@@ -35,11 +35,16 @@ export function dueRules<R extends RuleLike>(rules: R[], checks: CheckLike[], da
     if (r.status === 'experiment') return !r.exp_start || r.exp_start <= day;
     if (r.status !== 'habit') return false;
     // Ритм (§16.3) спрашивается каждый день: «было сегодня?» — иначе неделю не посчитать.
-    if (r.per_week) return true;
+    if (r.per_week || r.per_day) return true;
     const last = checks.filter((c) => c.target_id === r.id && c.day < day).map((c) => c.day).sort().at(-1);
     const sameDay = checks.some((c) => c.target_id === r.id && c.day === day);
     return sameDay || !last || daysBetween(last, day) >= HABIT_RECHECK_DAYS;
   });
+}
+
+/** Привычка с количеством: сколько сделано → ответ. Всё — да, что-то — частично, ничего — нет. */
+export function answerOfAmount(n: number, target: number): 'yes' | 'partial' | 'no' {
+  return n >= target ? 'yes' : n > 0 ? 'partial' : 'no';
 }
 
 /** Соблюдение одной отметки: да = 1, частично = 0.5. «Не было повода» — не в счёт. */

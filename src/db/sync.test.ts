@@ -170,7 +170,7 @@ describe('M11: балансы сада после синхронизации (§
 });
 
 describe('M13: покупки на двух устройствах (§15.6)', () => {
-  it('одна и та же вещь — одна трата; разные — долг виден, баланс не уходит в минус', async () => {
+  it('одна и та же вещь — одна трата; разные — баланс уходит в минус одинаково на обоих', async () => {
     const { economy } = await import('../core/economy.ts');
     const { checkId } = await import('../core/checks.ts');
     const { purchaseId, spentOf } = await import('../core/shop.ts');
@@ -187,13 +187,13 @@ describe('M13: покупки на двух устройствах (§15.6)', ()
     for (const d of [pc, laptop, pc]) await sync(d);
     const eco = async (d: Dev) => economy(await d.g.rules(), await d.g.checks(), [], [], await d.g.sales(), await d.g.feedings(), spentOf(await d.g.purchases()));
     expect(await pc.g.purchases()).toHaveLength(1);
-    expect(await eco(pc)).toMatchObject({ coins: 2, debt: 0 });
+    expect(await eco(pc)).toMatchObject({ coins: 2 });
     // офлайн каждый купил разное, на что хватало (по 2)
     await buy(pc, 'decor.stones', 2);
     await buy(laptop, 'decor.books', 2);
     for (const d of [pc, laptop, pc]) await sync(d);
     const [a, b] = [await eco(pc), await eco(laptop)];
     expect(a).toEqual(b);
-    expect(a).toMatchObject({ coins: 0, debt: 2 });
+    expect(a).toMatchObject({ coins: -2 });
   });
 });

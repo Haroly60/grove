@@ -133,3 +133,12 @@ it('ритм: спрашивается каждый день и считает �
   expect(dueRules([r], checks, '2026-12-18')).toHaveLength(1); // привычка без ритма спросилась бы раз в 30 дней
   expect(rhythmWeek('r', checks, '2026-12-18')).toBe(2); // 13.12 — прошлое воскресенье
 });
+
+describe('привычка с количеством', () => {
+  it('сколько сделано → ответ; спрашивается каждый день', async () => {
+    const { answerOfAmount, dueRules } = await import('./checks.ts');
+    expect([answerOfAmount(3, 3), answerOfAmount(5, 3), answerOfAmount(1, 3), answerOfAmount(0, 3)]).toEqual(['yes', 'yes', 'partial', 'no']);
+    const r = { id: 'w', status: 'habit', exp_start: null, per_day: 3 } as never;
+    expect(dueRules([r], [{ target_id: 'w', day: '2026-12-16', answer: 'yes' } as never], '2026-12-17')).toHaveLength(1);
+  });
+});

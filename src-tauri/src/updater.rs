@@ -25,7 +25,11 @@ fn err(e: impl std::fmt::Display) -> String {
 pub async fn update_check(app: AppHandle, channel: String) -> Result<Option<Found>, String> {
     let url = if channel == "test" { TEST } else { STABLE };
     let up = app.updater_builder().endpoints(vec![url.parse().map_err(err)?]).map_err(err)?.build().map_err(err)?;
-    let found = up.check().await.map_err(err)?;
+    // Нет latest.json в канале (404): у стабильного так, пока не вышел первый выпуск с обновлятором — это не ошибка.
+    let found = match up.check().await {
+        Err(tauri_plugin_updater::Error::ReleaseNotFound) => return Err("NO_RELEASE".into()),
+        r => r.map_err(err)?,
+    };
     let out = found.as_ref().map(|u| Found { version: u.version.clone(), notes: u.body.clone() });
     *app.state::<Pending>().0.lock().map_err(err)? = found;
     Ok(out)

@@ -1,7 +1,7 @@
 // Утро и вечер в правой панели (SPEC §3.2, §3.4): подсказка дня, намерения, карточка вечерней проверки.
 import { useEffect, useMemo, useState } from 'react';
 import { isTauri } from '../db/tauri.ts';
-import { X } from 'lucide-react';
+import { Minus, Plus, X } from 'lucide-react';
 import { addDays, dueRules, experimentResult, morningHint } from '../core/checks.ts';
 import { resultText } from './RuleDialog.tsx';
 import { reviewDue } from '../core/review.ts';
@@ -23,13 +23,21 @@ function Line({ children }: { children: React.ReactNode }) {
 }
 
 /** Сколько пунктов вечером и сколько уже отмечено. */
+/** Отмечено ли за день. Привычка с количеством, набранная не до конца днём («+1»), — ещё нет: вечером спросим итог. */
+export function isAnswered(st: ReturnType<typeof useApp.getState>, id: string, day: string): boolean {
+  const c = st.checks.find((x) => x.target_id === id && x.day === day);
+  if (!c) return false;
+  const per = st.rules.find((r) => r.id === id)?.per_day;
+  return !per || c.amount == null || c.amount >= per || !!c.reason;
+}
+
 export function eveningState(st: ReturnType<typeof useApp.getState>, day: string) {
   const ids = [
     ...dueRules(st.rules, st.checks, day).map((r) => r.id),
     ...st.intentions.filter((i) => i.day === day).map((i) => i.id),
     ...st.applications.filter((a) => a.day === day).map((a) => a.id),
   ];
-  const answered = ids.filter((id) => st.checks.some((c) => c.target_id === id && c.day === day)).length;
+  const answered = ids.filter((id) => isAnswered(st, id, day)).length;
   return { total: ids.length, answered };
 }
 
@@ -279,6 +287,44 @@ export function TodayTasks({ today }: { today: string }) {
 }
 
 /** Выбранные сегодня варианты против проблем — «в плане дня» (§5.3), вечером спросим «помогло?». */
+/** Привычки с количеством («3 стакана воды»): отметка в течение дня — «+1», без вечернего вопроса. */
+export function TodayCounts({ today }: { today: string }) {
+  const st = useApp();
+  const list = st.rules.filter((r) => r.per_day && (r.status === 'experiment' || r.status === 'habit') && (!r.exp_start || r.exp_start <= today));
+  if (!list.length) return null;
+  const amount = (id: string) => st.checks.find((c) => c.target_id === id && c.day === today)?.amount ?? 0;
+  return (
+    <section>
+      <SectionHead title={ru.perDay.today} />
+      {list.map((r) => {
+        const n = amount(r.id);
+        const full = n >= r.per_day!;
+        return (
+          <div key={r.id} className="flex min-h-12 items-center gap-2 border-t border-line py-1.5 first:border-t-0">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate">{r.then_text}</span>
+              <span className={`text-sm ${full ? 'text-accent' : 'text-muted'}`}>{ru.perDay.of(n, r.per_day!)}</span>
+            </span>
+            <span className="flex gap-1" aria-hidden>
+              {Array.from({ length: r.per_day! }, (_, i) => (
+                <i key={i} className={`size-2 rounded-full ${i < n ? 'bg-accent' : 'bg-line'}`} />
+              ))}
+            </span>
+            {n > 0 && (
+              <Quiet className="size-9 px-0" aria-label={ru.perDay.minus} title={ru.perDay.minus} onClick={() => void st.count(r.id, today, n - 1)}>
+                <Minus size={16} strokeWidth={1.5} />
+              </Quiet>
+            )}
+            <Quiet className="size-9 px-0" aria-label={ru.perDay.plus} title={ru.perDay.plus} onClick={() => void st.count(r.id, today, n + 1)}>
+              <Plus size={16} strokeWidth={1.5} />
+            </Quiet>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
 export function ChosenToday({ today }: { today: string }) {
   const { applications, options, checks, go } = useApp();
   // Уже ответили «помогло?» — обещание «вечером спрошу» выполнено, строка больше не нужна.

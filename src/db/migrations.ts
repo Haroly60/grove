@@ -222,6 +222,12 @@ export const MIGRATIONS: { version: number; sql: string[] }[] = [
       )`,
     ],
   },
+  {
+    // Привычка с количеством (2026-12-17): «3 стакана воды в день» — одно правило, а не три задачи.
+    // rules.per_day — сколько раз в день (null — обычное), checks.amount — сколько сделано за день.
+    version: 10,
+    sql: [`ALTER TABLE rules ADD COLUMN per_day INTEGER`, `ALTER TABLE checks ADD COLUMN amount INTEGER`],
+  },
 ];
 
 /** `list` — для тестов: можно остановиться на старой версии схемы. */

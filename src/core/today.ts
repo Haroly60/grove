@@ -188,23 +188,50 @@ export function suggestToday(input: TodayInput): TodaySuggestion {
     }
   }
 
-  // 3. По давлению, чередуя направления.
+  // 3. Цели со сроком — своя доля на сегодня: сколько нужно в день, чтобы ровно успеть (давление × время дня),
+  //    не меньше одной задачи. Просроченное и срок сегодня — целиком. По давлению, чередуя направления.
   const rank = (a: Goal, b: Goal) =>
-    pressure(b) - pressure(a) || b.t.important - a.t.important || (a.t.personal_due ?? '9') .localeCompare(b.t.personal_due ?? '9') || a.t.created_at - b.t.created_at;
+    pressure(b) - pressure(a) || b.t.important - a.t.important || (a.t.personal_due ?? '9').localeCompare(b.t.personal_due ?? '9') || a.t.created_at - b.t.created_at;
+  const fits = (g: Goal) => {
+    const s = next(g);
+    return !!s && (g.mins.get(s.id) ?? 0) <= left;
+  };
+  const quota = new Map<Goal, number>();
+  for (const g of goals) {
+    const b = bind(g);
+    if (!b) continue;
+    quota.set(g, b.due <= today ? b.work : Math.max(1, Math.ceil(b.p * capToday)));
+  }
+  const gotToday = new Map<Goal, number>();
+  for (const it of items) {
+    const g = goalOf(it.taskId);
+    if (g) gotToday.set(g, (gotToday.get(g) ?? 0) + it.min);
+  }
   for (;;) {
-    const fit = goals.filter((g) => {
-      const s = next(g);
-      return s && (g.mins.get(s.id) ?? 0) <= left;
-    });
-    if (!fit.length) break;
-    fit.sort(rank);
-    let g = fit[0];
+    const need = goals.filter((g) => quota.has(g) && (gotToday.get(g) ?? 0) < quota.get(g)! && fits(g)).sort(rank);
+    if (!need.length) break;
+    // чередуем, только если другое направление не сильно слабее по давлению
+    let g = need[0];
     const last = items[items.length - 1]?.sphereId;
-    if (last === g.t.sphere_id) {
-      const alt = fit.find((x) => x.t.sphere_id !== last && pressure(x) >= pressure(g) * ALT_SHARE);
-      if (alt) g = alt;
-    }
+    if (last === g.t.sphere_id) g = need.find((x) => x.t.sphere_id !== last && pressure(x) >= pressure(g) * ALT_SHARE) ?? g;
+    const m = g.mins.get(next(g)!.id) ?? 0;
     take(g, next(g)!);
+    gotToday.set(g, (gotToday.get(g) ?? 0) + m);
+  }
+
+  // 4. Остальное время — по очереди между целями и направлениями (меньше получившая сегодня — первая).
+  // важная цель получает вдвое больше времени, но не забирает весь день
+  const share = (g: Goal) => (gotToday.get(g) ?? 0) / (g.t.important ? 2 : 1);
+  const fill = (a: Goal, b: Goal) => share(a) - share(b) || b.t.important - a.t.important || rank(a, b);
+  for (;;) {
+    const fit = goals.filter(fits).sort(fill);
+    if (!fit.length) break;
+    // при равной доле — другое направление, чем у предыдущей задачи
+    const last = items[items.length - 1]?.sphereId;
+    const g = fit[0].t.sphere_id === last ? (fit.find((x) => x.t.sphere_id !== last && share(x) === share(fit[0])) ?? fit[0]) : fit[0];
+    const m = g.mins.get(next(g)!.id) ?? 0;
+    take(g, next(g)!);
+    gotToday.set(g, (gotToday.get(g) ?? 0) + m);
   }
 
   // «Можно ещё»: следующая задача каждой цели, по давлению.

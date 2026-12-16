@@ -5,7 +5,7 @@ import type { Rule } from '../db/grove.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp } from '../store.ts';
 import { Act, inputCls, Primary, Quiet, RuleIcon, ruleText, SectionHead } from './kit.tsx';
-import { AutostartAsk, ChosenToday, EndedExperiment, ReviewLine, EveningCard, eveningState, eveningVisible, Intentions, Morning, TodayTasks } from './Today.tsx';
+import { AutostartAsk, ChosenToday, EndedExperiment, ReviewLine, EveningCard, eveningState, eveningVisible, Intentions, Morning, TodayCounts, TodayTasks } from './Today.tsx';
 import { TaskRow } from '../pages/TasksPage.tsx';
 import { isDone } from '../core/plan.ts';
 import { rhythmWeek } from '../core/checks.ts';
@@ -75,6 +75,7 @@ export function Panel() {
   const day = (r: Rule) => {
     // Ритм (§16.3): прогресс недели важнее дня эксперимента.
     if (r.per_week) return ru.rhythm.week(rhythmWeek(r.id, st.checks, today), r.per_week);
+    if (r.per_day && r.status === 'habit') return ru.perDay.of(st.checks.find((c) => c.target_id === r.id && c.day === today)?.amount ?? 0, r.per_day);
     const d = experimentDay(r, today);
     if (d != null && d > r.exp_days) return ru.rule.endedSub;
     return d == null ? '' : ru.panel.day(d, r.exp_days);
@@ -123,6 +124,7 @@ export function Panel() {
       <Morning today={today} />
       {evening && <EveningCard today={today} />}
       <TodayTasks today={today} />
+      <TodayCounts today={today} />
       <ChosenToday today={today} />
       <Intentions today={today} />
       <section>

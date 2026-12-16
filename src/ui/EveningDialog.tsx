@@ -3,6 +3,7 @@ import { addDays, dueRules, rhythmWeek, REASON_TEXT, REASONS, weekdayComparison,
 import { ru } from '../i18n/ru.ts';
 import { useApp } from '../store.ts';
 import { Act, Chip, inputCls, Modal, Primary, Quiet, ruleText } from './kit.tsx';
+import { isAnswered } from './Today.tsx';
 
 export interface Step {
   id: string;
@@ -10,6 +11,8 @@ export interface Step {
   sub: string;
   /** вариант против проблемы: «помогло?», без «что помешало» */
   option?: boolean;
+  /** привычка с количеством: спрашиваем «сколько из N» */
+  perDay?: number;
 }
 
 const ANSWERS: [Answer, string][] = [
@@ -26,6 +29,7 @@ export function daySteps(st: ReturnType<typeof useApp.getState>, day: string): S
       ...dueRules(st.rules, st.checks, day).map((r) => ({
         id: r.id,
         text: ruleText(r),
+        perDay: r.per_day ?? undefined,
         sub: r.per_week
           ? `${sphere(r.sphere_id)} · ${ru.rhythm.week(rhythmWeek(r.id, st.checks.filter((c) => c.day !== day), day), r.per_week)}`
           : r.status === 'habit'
@@ -52,7 +56,7 @@ export function EveningDialog({ day }: { day: string }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const steps: Step[] = useMemo(() => daySteps(st, day), [day]);
   const answerOf = (id: string) => st.checks.find((c) => c.target_id === id && c.day === day);
-  const firstOpen = steps.findIndex((s) => !answerOf(s.id));
+  const firstOpen = steps.findIndex((s) => !isAnswered(st, s.id, day));
   const [i, setI] = useState(firstOpen < 0 ? steps.length : firstOpen);
   const [phase, setPhase] = useState<'answer' | 'reason' | 'other'>('answer');
   const [other, setOther] = useState('');
@@ -68,6 +72,12 @@ export function EveningDialog({ day }: { day: string }) {
   async function pick(a: Answer) {
     if (!(await st.answer(step.id, day, a))) return;
     if (!step.option && (a === 'no' || a === 'partial')) setPhase('reason');
+    else next();
+  }
+
+  async function count(n: number) {
+    if (!(await st.count(step.id, day, n))) return;
+    if (n < step.perDay!) setPhase('reason');
     else next();
   }
 
@@ -96,13 +106,26 @@ export function EveningDialog({ day }: { day: string }) {
     >
       <div className="mb-6 flex gap-1.5" aria-hidden>
         {steps.map((s, k) => (
-          <i key={s.id} className={`h-[3px] flex-1 rounded-full ${answerOf(s.id) || k < i ? 'bg-accent' : 'bg-line'}`} />
+          <i key={s.id} className={`h-[3px] flex-1 rounded-full ${isAnswered(st, s.id, day) || k < i ? 'bg-accent' : 'bg-line'}`} />
         ))}
       </div>
       <div className="text-sm text-faint">{step.sub}</div>
       <p className="mt-1 mb-6 text-xl font-medium">{step.text}</p>
 
-      {phase === 'answer' && (
+      {phase === 'answer' && step.perDay && (
+        <>
+          <div className="mb-3 text-muted">{ru.perDay.ask(step.perDay)}</div>
+          <div className="flex flex-wrap gap-2">
+            {Array.from({ length: step.perDay + 1 }, (_, n) => (
+              <Chip key={n} on={cur?.amount === n} className="h-[42px] min-w-[52px] justify-center px-4 text-base" onClick={() => void count(n)}>
+                {n}
+              </Chip>
+            ))}
+          </div>
+        </>
+      )}
+
+      {phase === 'answer' && !step.perDay && (
         <div className="flex flex-wrap gap-2">
           {ANSWERS.map(([a, label]) => (
             <Chip key={a} on={cur?.answer === a} className="h-[42px] px-4 text-base" onClick={() => void pick(a)}>

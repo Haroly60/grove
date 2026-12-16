@@ -19,6 +19,8 @@ export interface RuleLike {
   created_at: number;
   per_week?: number | null;
   rhythm_min?: number | null;
+  /** сколько раз в день (привычка с количеством); null — обычное */
+  per_day?: number | null;
 }
 
 export const DEFAULT_MAX_EXPERIMENTS = 3;
@@ -96,7 +98,8 @@ export function versionChain<R extends RuleLike>(rules: R[], id: string): R[] {
 }
 
 /** Шаблоны первого запуска (§4.3): направление по названию. */
-export const TEMPLATES: { sphere: string; if_text: string; then_text: string }[] = [
+export const TEMPLATES: { sphere: string; if_text: string; then_text: string; per_day?: number }[] = [
+  { sphere: 'Здоровье', if_text: 'в течение дня', then_text: 'пью стакан чистой воды', per_day: 3 },
   { sphere: 'Сон', if_text: '23:30', then_text: 'телефон на зарядку вне кровати' },
   { sphere: 'Сон', if_text: 'не выспался', then_text: 'не пью кофе после 14:00' },
   { sphere: 'Продуктивный день', if_text: 'сел за ПК утром', then_text: 'сначала пишу план на день (3 пункта)' },

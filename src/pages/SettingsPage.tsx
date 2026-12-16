@@ -167,7 +167,7 @@ function SyncSection() {
   );
 }
 
-type UpState = { kind: 'idle' } | { kind: 'checking' } | { kind: 'none' } | { kind: 'found'; version: string; notes: string | null } | { kind: 'installing' } | { kind: 'error'; text: string };
+type UpState = { kind: 'idle' } | { kind: 'checking' } | { kind: 'none' } | { kind: 'empty' } | { kind: 'found'; version: string; notes: string | null } | { kind: 'installing' } | { kind: 'error'; text: string };
 
 /** Обновления (SPEC §16.4): сеть — только по нажатию. Тестовый канал — каждое улучшение, стабильный — релизы. */
 function UpdatesSection() {
@@ -183,8 +183,11 @@ function UpdatesSection() {
       const { getVersion } = await import('@tauri-apps/api/app');
       const p = await invoke<{ updatable: boolean }>('platform');
       setOk(p.updatable);
-      setVersion(await getVersion());
-      if ((await grove?.getMeta('update_channel')) === 'test') setChannel('test');
+      const v = await getVersion();
+      setVersion(v);
+      // тестовая сборка (…-dev.N) по умолчанию смотрит в тестовый канал
+      const saved = await grove?.getMeta('update_channel');
+      if (saved === 'test' || (!saved && v.includes('-dev'))) setChannel('test');
     })();
   }, [grove]);
   if (!ok) return null;
@@ -200,7 +203,8 @@ function UpdatesSection() {
       const f = await invoke<{ version: string; notes: string | null } | null>('update_check', { channel });
       setSt(f ? { kind: 'found', version: f.version, notes: f.notes } : { kind: 'none' });
     } catch (e) {
-      setSt({ kind: 'error', text: ru.updates.checkError(String(e)) });
+      if (String(e) === 'NO_RELEASE') setSt({ kind: 'empty' });
+      else setSt({ kind: 'error', text: ru.updates.checkError(String(e)) });
     }
   };
   const install = async () => {
@@ -228,12 +232,13 @@ function UpdatesSection() {
         {st.kind === 'found' ? (
           <Primary onClick={() => void install()}>{ru.updates.install}</Primary>
         ) : (
-          <Quiet className="-ml-2.5" disabled={busy} onClick={() => void check()}>
+          <Primary disabled={busy} onClick={() => void check()}>
             {st.kind === 'checking' ? ru.updates.checking : ru.updates.check}
-          </Quiet>
+          </Primary>
         )}
         <span className={`text-sm ${st.kind === 'error' ? 'text-danger' : 'text-muted'}`}>
           {st.kind === 'none' && ru.updates.none}
+          {st.kind === 'empty' && (channel === 'stable' ? ru.updates.emptyStable : ru.updates.emptyTest)}
           {st.kind === 'found' && ru.updates.found(st.version)}
           {st.kind === 'installing' && ru.updates.installing}
           {st.kind === 'error' && st.text}
