@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { dueRules, REASON_TEXT, REASONS, weekdayComparison, type Answer, type Reason } from '../core/checks.ts';
+import { addDays, dueRules, REASON_TEXT, REASONS, weekdayComparison, type Answer, type Reason } from '../core/checks.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp } from '../store.ts';
 import { Act, Chip, inputCls, Modal, Primary, Quiet, ruleText } from './kit.tsx';
@@ -201,6 +201,7 @@ export function DaySummary({ day, steps, onLeave, empty = ru.evening.nothing }: 
           ))}
         </section>
       )}
+      <CarryLine day={day} />
       {cmp && <p className="mb-4">{cmp}</p>}
       {inbox > 0 && (
         <p className="text-muted">
@@ -216,5 +217,20 @@ export function DaySummary({ day, steps, onLeave, empty = ru.evening.nothing }: 
         </p>
       )}
     </>
+  );
+}
+
+/** Вечер (§16.2): несделанное из плана дня — первыми завтра. Не нажал — завтра предложение посчитается заново. */
+function CarryLine({ day }: { day: string }) {
+  const { todayPlan, todayCarry, slices, carryTo } = useApp();
+  if (todayPlan?.day !== day) return null;
+  const left = todayPlan.items.map((i) => i.id).filter((id) => slices.some((s) => s.id === id && !s.done_day));
+  if (!left.length) return null;
+  const tomorrow = addDays(day, 1);
+  const done = todayCarry?.day === tomorrow;
+  return (
+    <p className="mb-4 text-muted">
+      {ru.today.left(left.length)} {done ? <span className="text-faint">{ru.today.carriedLine}</span> : <Act onClick={() => void carryTo(tomorrow, left)}>{ru.today.carry}</Act>}
+    </p>
   );
 }

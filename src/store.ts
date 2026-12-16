@@ -75,6 +75,12 @@ interface AppState {
   reviewDone: string | null;
   /** проблема, отложенная «на завтра утро» */
   problemLater: { problemId: string; day: string } | null;
+  /** план дня (meta `today_plan`): закреплён при первом показе, правки руками */
+  todayPlan: TodayPlan | null;
+  /** вечером «Завтра» (meta `today_carry`): задачи встанут первыми в этот день */
+  todayCarry: { day: string; ids: string[] } | null;
+  setTodayPlan(p: TodayPlan): Promise<void>;
+  carryTo(day: string, ids: string[]): Promise<void>;
   /** ёмкость «вручную» (meta `capacity`) */
   capacity: Capacity;
   /** бюджет дня (meta `day_budget`); null — режим «вручную» */
@@ -169,6 +175,14 @@ export const TRASH_DAYS = 30;
 
 const today = () => dayKey(new Date());
 
+export interface TodayPlan {
+  day: string;
+  /** задачи (дольки) дня по порядку, с причиной и перерывом после */
+  items: { id: string; reason: string; rest?: number }[];
+  /** убранные руками — не предлагать снова сегодня */
+  removed: string[];
+}
+
 export const useApp = create<AppState>((set, get) => {
   /** Любое действие с базой: ошибка — понятный тост, а не тишина. */
   async function run(fn: (g: Grove) => Promise<void>): Promise<boolean> {
@@ -227,6 +241,8 @@ export const useApp = create<AppState>((set, get) => {
     problemLater: null,
     capacity: DEFAULT_CAPACITY,
     budget: null,
+    todayPlan: null,
+    todayCarry: null,
     cap: DEFAULT_CAPACITY,
     skips: {},
     dayFocus: null,
@@ -278,7 +294,7 @@ export const useApp = create<AppState>((set, get) => {
         g.getMeta('hint_skips'),
         g.getMeta('reminders'),
       ]);
-      const [df, tasks, slices, capacity, budgetJson] = await Promise.all([g.getMeta('day_focus'), g.tasks(), g.slices(), g.getMeta('capacity'), g.getMeta('day_budget')]);
+      const [df, tasks, slices, capacity, budgetJson, tp, tc] = await Promise.all([g.getMeta('day_focus'), g.tasks(), g.slices(), g.getMeta('capacity'), g.getMeta('day_budget'), g.getMeta('today_plan'), g.getMeta('today_carry')]);
       const [sales, feedings, trash] = await Promise.all([g.sales(), g.feedings(), g.trashNotes(TRASH_DAYS)]);
       const [problems, options, applications, bedtime, later, markedNew, reviewDay, reviewDone, syncDir, syncLast] = await Promise.all([g.problems(), g.options(), g.applications(), g.getMeta('bedtime'), g.getMeta('problem_later'), g.getMeta('marked_new'), g.getMeta('review_day'), g.getMeta('review_done'), g.getMeta('sync_dir'), g.getMeta('sync_last')]);
       const live = new Set(spheres.map((s) => s.id));
@@ -290,8 +306,10 @@ export const useApp = create<AppState>((set, get) => {
         tasks: liveTasks,
         slices: slices.filter((s) => taskIds.has(s.task_id)),
         capacity: manual,
+        todayPlan: tp ? JSON.parse(tp) : null,
+        todayCarry: tc ? JSON.parse(tc) : null,
         budget,
-        cap: budget ? Object.assign(budgetCapacity(budget, bedtime ?? '23:30'), { sphereMax: budget.sphereMax }) : manual,
+        cap: budget ? budgetCapacity(budget, bedtime ?? '23:30') : manual,
         problems,
         options,
         applications,
@@ -713,9 +731,19 @@ export const useApp = create<AppState>((set, get) => {
       await run((g) => g.setMeta('bedtime', t));
     },
 
+    async setTodayPlan(p) {
+      set({ todayPlan: p });
+      await run((g) => g.setMeta('today_plan', JSON.stringify(p)));
+    },
+
+    async carryTo(day, ids) {
+      const ok = await run((g) => g.setMeta('today_carry', JSON.stringify({ day, ids })));
+      if (ok) get().say(ru.today.carried(ids.length), () => get().grove!.setMeta('today_carry', '').then(get().reload));
+    },
+
     async setBudget(b) {
       // Сразу в состоянии: поля «Моего дня» сохраняются по уходу из поля одно за другим — иначе следующее затрёт предыдущее.
-      set({ budget: b, cap: b ? Object.assign(budgetCapacity(b, get().bedtime), { sphereMax: b.sphereMax }) : get().capacity });
+      set({ budget: b, cap: b ? budgetCapacity(b, get().bedtime) : get().capacity });
       // Без reload: он прочитал бы базу до следующей записи и вернул старое значение.
       try {
         await get().grove?.setMeta('day_budget', b ? JSON.stringify(b) : '');

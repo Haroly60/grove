@@ -30,3 +30,17 @@ it('ёмкость по дням недели и чтение настроек',
   expect(readBudget('{"meals":90}')).toMatchObject({ meals: 90, rest: 15 });
   expect(readBudget('сломано')).toBeNull();
 });
+
+it('расписание на дату поверх недельного: каникулы, отмена', async () => {
+  const { setFixedOn, budgetOn } = await import('./budget.ts');
+  const { capOf } = await import('./plan.ts');
+  // 2026-12-21 — понедельник, по неделе 6 ч пар
+  let x = setFixedOn(b, '2026-12-21', 0, '2026-12-17');
+  expect(x.fixedOn).toEqual({ '2026-12-21': 0 });
+  expect(budgetOn(x, '23:30', '2026-12-21').fixed).toBe(0);
+  const cap = budgetCapacity(x, '23:30');
+  expect(capOf(cap, '2026-12-21')).toBeGreaterThan(capOf(cap, '2026-12-28'));
+  // вернули как по неделе — запись убирается; прошедшие даты чистятся
+  x = setFixedOn({ ...x, fixedOn: { ...x.fixedOn, '2026-12-01': 0 } }, '2026-12-21', 360, '2026-12-17');
+  expect(x.fixedOn).toEqual({});
+});

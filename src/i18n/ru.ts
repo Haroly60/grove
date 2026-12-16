@@ -284,6 +284,21 @@ export const ru = {
     bed: (n: number) => `Грядка правил · ${n} ${plural(n, ['куст', 'куста', 'кустов'])}`,
     title: 'Теплица',
   },
+  today: {
+    title: 'Сегодня',
+    of: (a: string, b: string) => `${a} из ${b}`,
+    short: (t: string, lack: string, due: string) => `«${t}»: до ${due} не хватает ${lack}.`,
+    change: 'Изменить',
+    nothing: 'На сегодня всё распределено по другим дням.',
+    remove: 'Убрать из сегодня',
+    rest: (m: string) => `перерыв ${m}`,
+    more: (n: number) => `Можно ещё · ${n}`,
+    take: 'Взять',
+    left: (n: number) => `Из плана дня не сделано: ${n} ${plural(n, ['задача', 'задачи', 'задач'])}.`,
+    carry: 'Перенести на завтра',
+    carried: (n: number) => `${n} ${plural(n, ['задача встанет', 'задачи встанут', 'задач встанут'])} первыми завтра.`,
+    carriedLine: 'Перенесено на завтра.',
+  },
   budget: {
     title: 'Время на задачи',
     manual: 'Вручную',
@@ -303,9 +318,18 @@ export const ru = {
     result: 'На задачи',
     why: (d: BudgetDayText) =>
       `Сегодня: 24 ч − сон ${fmtMin(d.sleep)} − еда ${fmtMin(d.meals)}${d.fixed ? ` − пары ${fmtMin(d.fixed)}` : ''}${d.commute ? ` − дорога ${fmtMin(d.commute)}` : ''}${d.rest ? ` − отдых ${fmtMin(d.rest)}` : ''} = ${fmtMin(d.fits)} на задачи${d.cap != null && d.cap < d.fits ? `, но не больше ${fmtMin(d.cap)}` : ''}.`,
-    spheres: 'Не больше в день по направлениям',
+    spheres: 'По направлениям, в день',
     sphereMax: 'Не больше в день',
-    spheresHint: 'Пусто — без ограничения. Если задачи направления не влезают, Grove ставит их на дни раньше.',
+    sphereMin: 'Хотя бы в день',
+    atLeast: 'хотя бы',
+    atMost: 'не больше',
+    spheresHint: '«Хотя бы» — «Сегодня» предлагает такие задачи первыми. «Не больше» — лишнее Grove ставит на дни раньше. Пусто — без ограничения.',
+    dates: 'Пары на ближайшие две недели, ч',
+    datesHint: 'По умолчанию — как в таблице выше. Каникулы, отмена, перенос — поправь день; изменённые обведены. Под днём — время на задачи.',
+    dateLabel: (day: string) => {
+      const [y, m, d] = day.split('-').map(Number);
+      return `${['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'][new Date(Date.UTC(y, m - 1, d)).getUTCDay()]} ${d}`;
+    },
   },
   frame: {
     min: 'Свернуть',

@@ -29,7 +29,7 @@ export interface SliceLike {
 }
 
 /** Минуты по дням недели, 0 — воскресенье; `sphereMax` — потолок задач направления в день (бюджет дня, §16.1). */
-export type Capacity = number[] & { sphereMax?: Record<string, number> };
+export type Capacity = number[] & { sphereMax?: Record<string, number>; days?: Record<string, number> };
 export const DEFAULT_CAPACITY: Capacity = [240, 120, 120, 120, 120, 120, 240];
 export const HORIZON = 14;
 /** Оценка шага, если не задано ничего. */
@@ -44,7 +44,7 @@ export function weekday(day: string): number {
 }
 
 export function capOf(cap: Capacity, day: string): number {
-  return cap[weekday(day)] ?? 0;
+  return cap.days?.[day] ?? cap[weekday(day)] ?? 0;
 }
 
 /** §6.2: дедлайн − max(1 день, 20% времени от создания до дедлайна), но не раньше дня создания. */

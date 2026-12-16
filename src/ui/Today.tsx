@@ -1,11 +1,14 @@
 // Утро и вечер в правой панели (SPEC §3.2, §3.4): подсказка дня, намерения, карточка вечерней проверки.
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { isTauri } from '../db/tauri.ts';
 import { X } from 'lucide-react';
 import { addDays, dueRules, experimentResult, morningHint } from '../core/checks.ts';
 import { resultText } from './RuleDialog.tsx';
 import { reviewDue } from '../core/review.ts';
-import { isDone, plan, sliceMinutes, fmtMin, todayTasks } from '../core/plan.ts';
+import { sliceMinutes, fmtMin } from '../core/plan.ts';
+import { suggestToday } from '../core/today.ts';
+
+const fmtDayShort = (d: string) => `${d.slice(8)}.${d.slice(5, 7)}`;
 import { ru } from '../i18n/ru.ts';
 import { useApp } from '../store.ts';
 import { Act, CheckDot, inputCls, Primary, Quiet, SectionHead } from './kit.tsx';
@@ -66,10 +69,8 @@ export function Morning({ today }: { today: string }) {
     const s = st.spheres.find((x) => x.id === st.dayFocus!.sphereId);
     if (s) return <Line>{ru.morning.focused(s.name)}</Line>;
   }
-  const tasks = st.tasks
-    .filter((t) => !isDone(t.id, st.slices))
-    .map((t) => ({ id: t.id, name: t.title, personal_due: t.personal_due, startedSlices: st.slices.filter((s) => s.task_id === t.id && s.done_day).length }));
-  const hint = morningHint({ today, spheres: st.spheres, rules: st.rules, checks: st.checks, tasks, inboxCount: inbox, skipped: st.skips });
+  // Срочные задачи подсказка утра больше не называет: их показывает «Сегодня» с причиной (§16.2).
+  const hint = morningHint({ today, spheres: st.spheres, rules: st.rules, checks: st.checks, tasks: [], inboxCount: inbox, skipped: st.skips });
   if (!hint) return null;
   const act =
     hint.kind === 'sphere' ? (
@@ -169,44 +170,110 @@ export function AutostartAsk() {
   );
 }
 
-/** «Собрать сегодня» (DESIGN §6, SPEC §3.2): до трёх дел из плана, их шаги на сегодня — отметка одним нажатием. */
+/**
+ * «Сегодня» (SPEC §16.2): предложение на свободное время закрепляется при первом показе за день;
+ * убрать (×) и взять из «Можно ещё» — руками, планировщик выбранное больше не переставляет.
+ */
 export function TodayTasks({ today }: { today: string }) {
   const st = useApp();
-  const p = plan(st.tasks, st.slices, st.cap, today);
-  // Дела дня по плану + те, где сегодня уже что-то отмечено (чтобы можно было снять отметку).
-  const doneToday = st.slices.filter((s) => s.done_day === today).map((s) => s.task_id);
-  const ids = [...new Set([...todayTasks(p, today), ...doneToday])].slice(0, 3);
+  const [more, setMore] = useState(false);
+  const tp = st.todayPlan?.day === today ? st.todayPlan : null;
+  const carry = st.todayCarry?.day === today ? st.todayCarry.ids : undefined;
+  const sug = useMemo(
+    () => suggestToday({ tasks: st.tasks, slices: st.slices, cap: st.cap, today, spheres: st.spheres, sphereMin: st.budget?.sphereMin, carry, removed: tp?.removed, rest: st.budget?.rest }),
+    [st.tasks, st.slices, st.cap, today, st.spheres, st.budget, carry, tp?.removed],
+  );
+  const fresh = useMemo(() => sug.items.map((i) => ({ id: i.sliceId, reason: i.reason, ...(i.restAfter ? { rest: i.restAfter } : {}) })), [sug]);
+  const { setTodayPlan } = st;
+  useEffect(() => {
+    if (!tp && fresh.length) void setTodayPlan({ day: today, items: fresh, removed: [] });
+  }, [tp, fresh, today, setTodayPlan]);
+
   if (!st.tasks.length)
     return (
       <p className="text-muted">
         {ru.tasks.todayEmpty} <Act onClick={() => st.open({ kind: 'task' })}>{ru.tasks.add}</Act>
       </p>
     );
-  if (!ids.length) return null;
-  const planned = new Set(p.days[0]?.items.map((i) => i.sliceId));
+  const items = tp ? tp.items : fresh;
+  const inPlan = new Set(items.map((i) => i.id));
+  // Отмеченные сегодня вне плана (из диалога цели) — тоже здесь, чтобы снять отметку.
+  const extra = st.slices.filter((s) => s.done_day === today && !inPlan.has(s.id)).map((s) => ({ id: s.id, reason: '', rest: undefined as number | undefined }));
+  const rows = [...items, ...extra]
+    .map((i) => ({ ...i, s: st.slices.find((x) => x.id === i.id) }))
+    .filter((r) => r.s && (!r.s.done_day || r.s.done_day === today));
+  const minsOf = (sliceId: string) => {
+    const s = st.slices.find((x) => x.id === sliceId)!;
+    const t = st.tasks.find((x) => x.id === s.task_id)!;
+    return sliceMinutes(t, st.slices.filter((x) => x.task_id === t.id)).get(sliceId) ?? 0;
+  };
+  const planned = rows.reduce((a, r) => a + minsOf(r.id), 0);
+  const extraMore = sug.more.filter((m) => !inPlan.has(m.sliceId));
+  const plan0 = tp ?? { day: today, items: fresh, removed: [] };
+  const remove = (id: string) => void setTodayPlan({ ...plan0, items: plan0.items.filter((i) => i.id !== id), removed: [...plan0.removed, id] });
+  const add = (id: string, reason: string) => void setTodayPlan({ ...plan0, items: [...plan0.items, { id, reason }], removed: plan0.removed.filter((x) => x !== id) });
+  if (!rows.length && !extraMore.length && !sug.short.length) return null;
   return (
     <section>
-      <SectionHead title={ru.tasks.today} aside={p.days[0] ? ru.tasks.loadOf(fmtMin(p.days[0].load), fmtMin(p.days[0].cap)) : undefined} />
-      {ids.map((id) => {
-        const t = st.tasks.find((x) => x.id === id)!;
-        const mine = st.slices.filter((s) => s.task_id === id);
-        const mins = sliceMinutes(t, mine);
-        const rows = mine.filter((s) => planned.has(s.id) || s.done_day === today);
+      <SectionHead title={ru.today.title} aside={ru.today.of(fmtMin(planned), fmtMin(sug.cap))} />
+      {sug.short.slice(0, 2).map((x) => (
+        <p key={x.taskId} className="flex gap-2.5 py-1.5 text-sm text-muted">
+          <i className="mt-2 size-1.5 shrink-0 rounded-full bg-fruit" />
+          <span>
+            {ru.today.short(x.title, fmtMin(x.lack), fmtDayShort(x.due))} <Act onClick={() => st.open({ kind: 'task', id: x.taskId })}>{ru.today.change}</Act>
+          </span>
+        </p>
+      ))}
+      {!rows.length && <p className="py-2 text-muted">{ru.today.nothing}</p>}
+      {rows.map(({ id, s, reason, rest }) => {
+        const t = st.tasks.find((x) => x.id === s!.task_id)!;
+        const one = st.slices.filter((x) => x.task_id === t.id).length === 1;
         return (
-          <div key={id} className="border-t border-line py-2 first:border-t-0">
-            <button className="text-left font-medium hover:text-accent" onClick={() => st.open({ kind: 'task', id })}>
-              {t.title}
-            </button>
-            {rows.map((s) => (
-              <div key={s.id} className="mt-1.5 flex items-center gap-2.5 text-muted">
-                <CheckDot on={!!s.done_day} label={`${t.title}: ${s.title}`} onToggle={() => void st.toggleSlice(s.id, s.done_day ? null : today)} />
-                <span className={`flex-1 ${s.done_day ? 'text-faint line-through' : ''}`}>{mine.length > 1 ? s.title : ru.tasks.oneStep}</span>
-                <span className="text-sm text-faint">{fmtMin(mins.get(s.id) ?? 0)}</span>
-              </div>
-            ))}
+          <div key={id}>
+            <div className="group flex items-start gap-2.5 border-t border-line py-2 first:border-t-0">
+              <span className="mt-0.5">
+                <CheckDot on={!!s!.done_day} label={`${t.title}: ${s!.title}`} onToggle={() => void st.toggleSlice(id, s!.done_day ? null : today)} />
+              </span>
+              <button type="button" className="min-w-0 flex-1 text-left" onClick={() => st.open({ kind: 'task', id: t.id })}>
+                <span className={`block ${s!.done_day ? 'text-faint line-through' : ''}`}>{one ? t.title : s!.title}</span>
+                <span className="block text-sm text-pretty text-faint">{one ? reason : reason ? `${t.title} · ${reason}` : t.title}</span>
+              </button>
+              <span className="mt-0.5 text-sm text-faint tabular-nums">{fmtMin(minsOf(id))}</span>
+              {!s!.done_day && reason && (
+                <Quiet className="-mr-1.5 h-6 px-1 opacity-0 group-hover:opacity-100 focus:opacity-100" aria-label={ru.today.remove} title={ru.today.remove} onClick={() => remove(id)}>
+                  <X size={14} strokeWidth={1.5} />
+                </Quiet>
+              )}
+            </div>
+            {rest && !s!.done_day ? <p className="pb-2 pl-[34px] text-sm text-faint">{ru.today.rest(fmtMin(rest))}</p> : null}
           </div>
         );
       })}
+      {extraMore.length > 0 && (
+        <div className="mt-1">
+          <button type="button" className="text-sm text-muted hover:text-fg" aria-expanded={more} onClick={() => setMore(!more)}>
+            {ru.today.more(extraMore.length)}
+          </button>
+          {more &&
+            extraMore.map((m) => {
+              const t = st.tasks.find((x) => x.id === m.taskId)!;
+              const s = st.slices.find((x) => x.id === m.sliceId)!;
+              const one = st.slices.filter((x) => x.task_id === t.id).length === 1;
+              return (
+                <div key={m.sliceId} className="flex items-start gap-2.5 border-t border-line py-2 first:mt-1">
+                  <div className="min-w-0 flex-1">
+                    <span className="block text-muted">{one ? t.title : s.title}</span>
+                    <span className="block text-sm text-pretty text-faint">{one ? m.reason : `${t.title} · ${m.reason}`}</span>
+                  </div>
+                  <span className="mt-0.5 text-sm text-faint tabular-nums">{fmtMin(m.min)}</span>
+                  <Act className="mt-0.5 text-sm" onClick={() => add(m.sliceId, m.reason)}>
+                    {ru.today.take}
+                  </Act>
+                </div>
+              );
+            })}
+        </div>
+      )}
     </section>
   );
 }

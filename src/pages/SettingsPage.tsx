@@ -5,8 +5,9 @@ import { isTauri } from '../db/tauri.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp } from '../store.ts';
 import { Act, Chip, inputCls, Primary, Quiet, SectionHead, TimeField } from '../ui/kit.tsx';
-import { budgetDay, DEFAULT_BUDGET, REST_OPTIONS, type DayBudget } from '../core/budget.ts';
-import { fmtMin, weekday } from '../core/plan.ts';
+import { budgetDay, budgetOn, DEFAULT_BUDGET, REST_OPTIONS, setFixedOn, type DayBudget } from '../core/budget.ts';
+import { addDays } from '../core/checks.ts';
+import { fmtMin } from '../core/plan.ts';
 import { dayKey } from '../core/day.ts';
 import { agoText } from '../core/sync.ts';
 import { ImportError, parseExport, type ExportDoc } from '../core/transfer.ts';
@@ -246,12 +247,12 @@ function ReviewDaySection() {
 }
 
 /** Часы в клетке дня недели: «2,5» → 150 мин; пусто — null (если можно). */
-function HoursCell({ min, label, onSet, empty }: { min: number | null; label: string; onSet: (m: number | null) => void; empty?: boolean }) {
+function HoursCell({ min, label, onSet, empty, marked }: { min: number | null; label: string; onSet: (m: number | null) => void; empty?: boolean; marked?: boolean }) {
   const show = (m: number | null) => (m == null ? '' : String(Math.round((m / 60) * 100) / 100).replace('.', ','));
   return (
     <input
       key={String(min)}
-      className="h-10 w-14 rounded-lg border border-line bg-surface text-center text-fg placeholder:text-faint focus:border-accent focus:outline-none"
+      className={`h-10 w-14 rounded-lg border ${marked ? 'border-accent' : 'border-line'} bg-surface text-center text-fg placeholder:text-faint focus:border-accent focus:outline-none`}
       inputMode="decimal"
       defaultValue={show(min)}
       placeholder={empty ? '—' : '0'}
@@ -324,7 +325,8 @@ function DaySection() {
     );
   const set = (p: Partial<DayBudget>) => void setBudget({ ...useApp.getState().budget!, ...p });
   const days = WEEK.map((wd) => budgetDay(b, bedtime, wd));
-  const today = budgetDay(b, bedtime, weekday(dayKey(new Date())));
+  const todayKey = dayKey(new Date());
+  const today = budgetOn(b, bedtime, todayKey);
   const timeInput = 'h-10 rounded-lg border border-line bg-surface px-2.5 text-fg focus:border-accent focus:outline-none';
   const row = 'flex min-h-14 items-center justify-between gap-4 border-b border-line';
   return (
@@ -376,12 +378,53 @@ function DaySection() {
         })}
       </div>
       <p className="mt-2 text-sm text-muted">{ru.budget.why(today)}</p>
+      <div className="mt-5">
+        <div className="mb-1 text-sm text-muted">{ru.budget.dates}</div>
+        {[0, 7].map((from) => (
+          <div key={from} className="flex items-end gap-2 py-1.5">
+            <span className="w-40 shrink-0" />
+            {Array.from({ length: 7 }, (_, i) => {
+              const day = addDays(todayKey, from + i);
+              const d = budgetOn(b, bedtime, day);
+              return (
+                <span key={day} className="flex w-14 flex-col items-center gap-1">
+                  <span className={`text-xs tabular-nums ${day === todayKey ? 'text-fg' : 'text-faint'}`}>{ru.budget.dateLabel(day)}</span>
+                  <HoursCell
+                    min={d.fixed || null}
+                    marked={day in b.fixedOn}
+                    label={`${ru.budget.fixed}, ${day}`}
+                    empty
+                    onSet={(m) => void setBudget(setFixedOn(useApp.getState().budget!, day, m ?? 0, todayKey))}
+                  />
+                  <span className="text-xs text-accent tabular-nums">{fmtShort(d.capacity)}</span>
+                </span>
+              );
+            })}
+          </div>
+        ))}
+        <p className="mt-1 text-sm text-muted">{ru.budget.datesHint}</p>
+      </div>
       {spheres.length > 0 && (
         <div className="mt-5">
           <div className="mb-1 text-sm text-muted">{ru.budget.spheres}</div>
           {spheres.map((sp) => (
             <div key={sp.id} className={row}>
-              <span>{sp.name}</span>
+              <span className="min-w-0 flex-1 truncate">{sp.name}</span>
+              <span className="text-sm text-faint">{ru.budget.atLeast}</span>
+              <TimeField
+                small
+                className="w-[124px]"
+                value={b.sphereMin[sp.id] ?? null}
+                placeholder="—"
+                label={`${ru.budget.sphereMin}: ${sp.name}`}
+                onChange={(v) => {
+                  const next = { ...useApp.getState().budget!.sphereMin };
+                  if (v == null) delete next[sp.id];
+                  else next[sp.id] = v;
+                  set({ sphereMin: next });
+                }}
+              />
+              <span className="text-sm text-faint">{ru.budget.atMost}</span>
               <TimeField
                 small
                 className="w-[124px]"
@@ -389,7 +432,7 @@ function DaySection() {
                 placeholder="—"
                 label={`${ru.budget.sphereMax}: ${sp.name}`}
                 onChange={(v) => {
-                  const next = { ...b.sphereMax };
+                  const next = { ...useApp.getState().budget!.sphereMax };
                   if (v == null) delete next[sp.id];
                   else next[sp.id] = v;
                   set({ sphereMax: next });
