@@ -1,6 +1,14 @@
 # Прогресс
 
-Обновлено: 2026-12-17 (M16).
+Обновлено: 2026-12-17 (M17).
+
+## M17 обновления (2026-12-17) 🟡 — ждёт владельца
+- Версия 0.2.0 (package.json, tauri.conf.json, Cargo.toml, lock) = следующий выпуск. `tauri-plugin-updater` 2 (собирается на rustc 1.93), `src-tauri/src/updater.rs`: `update_check(channel)` (stable: releases/latest/download/latest.json, test: releases/download/nightly/latest.json), `update_install` (копия `backups/grove-before-<v>.db` → скачать → установить → restart). NSIS installMode passive. `platform.updatable` = Windows или AppImage.
+- Настройки → «Обновления» (только где умеет): версия, канал Стабильные/Тестовые (meta `update_channel`, на устройство), «Проверить обновления» → «Есть версия X» + что нового → «Обновить и перезапустить»; ошибки словами.
+- CI: `scripts/ci-version.mjs` (main → `-dev.<run>`, тег ≠ версии → ошибка, нет ключа → без файлов обновления), `scripts/latest-json.mjs`; job `release` (тег) выкладывает .sig + latest.json + «что нового» из коммитов; job `nightly` (push в main) заменяет пререлиз `nightly` (`--latest=false`), без секрета — пропуск с notice.
+- Ключ: `~/.tauri/grove-updater.key` (+ .pub в tauri.conf). История репозитория проверена: секретов, баз, домашних путей нет; публичным станет только email автора в коммитах.
+- Ждёт владельца: (1) `gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/grove-updater.key` (мне отказано классификатором); (2) репозиторий публичным (`gh repo edit --visibility public --accept-visibility-change-consequences`) — без этого latest.json не скачать; (3) один раз руками поставить сборку 0.2.0-dev (в 0.1.0 обновлятора нет); (4) проверить «Проверить → Обновить» на Windows.
+- Не проверено: настоящая проверка/установка обновления (нужны пункты 1–2), сборка NSIS с версией `-dev.N` (CI покажет).
 
 ## M16 уровни и ритмы (2026-12-17) 🟡
 - Миграция 8: `aims` (в ENTITIES перед tasks), `tasks.aim_id`, `slices.due`, `slices.checklist` (JSON строкой, LWW целиком), `rules.per_week`, `rules.rhythm_min`. Тест: база схемы 5 → 8 без потерь.
@@ -160,7 +168,7 @@ M0 🟡: Ubuntu ✅; CI: check ✅, build ubuntu ✅, build windows — шёл �
 - Windows/трей/автозапуск — владелец.
 
 ## Следующий шаг
-M17 обновления (SPEC §16.4). Потом M12–M13 (перед публичным репозиторием — проверить историю на секреты).
+После шагов владельца по M17 — пуш и проверка тестового канала (пререлиз nightly, latest.json). Дальше M12 (сад-коллекция), M13 (магазин); долги ниже. (перед публичным репозиторием — проверить историю на секреты).
 
 Раньше: M11 сделан (см. выше) — ждём отзыв владельца по балансу (числа в `RATES`). Дальше M12 (сад-коллекция, листание месяцев), M13 (магазин). Цвета горшков и видов — пока константы в plant.ts (DESIGN разрешает вне палитры для растений). Пред. M10 (Дело → Цель, теплица) → M11–M13 (SPEC §11). Windows-проверка M0–M8 по-прежнему за владельцем.
 

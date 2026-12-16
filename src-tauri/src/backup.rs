@@ -49,7 +49,7 @@ pub fn backup(conn: &Connection, dir: &Path, day: &str) -> Result<BackupInfo, St
     Ok(BackupInfo { dir: dir.to_string_lossy().into_owned(), count: all.len(), last: all.last().map(|n| n[6..16].to_string()) })
 }
 
-fn backups_dir(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn backups_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("backups"))
 }
 

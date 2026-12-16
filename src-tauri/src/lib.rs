@@ -1,6 +1,7 @@
 mod backup;
 mod db;
 mod syncfs;
+mod updater;
 
 use serde::Serialize;
 use std::sync::Mutex;
@@ -76,6 +77,8 @@ struct Platform {
     os: &'static str,
     wayland: bool,
     exe: String,
+    /// обновляться умеет установка NSIS (Windows) и AppImage; .deb и сборка install-local — нет
+    updatable: bool,
 }
 
 #[tauri::command]
@@ -84,6 +87,7 @@ fn platform() -> Platform {
         os: std::env::consts::OS,
         wayland: std::env::var_os("WAYLAND_DISPLAY").is_some(),
         exe: std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default(),
+        updatable: cfg!(windows) || std::env::var_os("APPIMAGE").is_some(),
     }
 }
 
@@ -136,6 +140,8 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updater::Pending(Mutex::new(None)))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
@@ -199,7 +205,7 @@ pub fn run() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![db::db_select, db::db_batch, set_hotkey, hide_capture, platform, syncfs::sync_list, syncfs::sync_read_from, syncfs::sync_append, syncfs::sync_check, backup::db_backup, backup::save_export])
+        .invoke_handler(tauri::generate_handler![db::db_select, db::db_batch, set_hotkey, hide_capture, platform, syncfs::sync_list, syncfs::sync_read_from, syncfs::sync_append, syncfs::sync_check, backup::db_backup, backup::save_export, updater::update_check, updater::update_install])
         .run(tauri::generate_context!())
         .expect("не удалось запустить Grove");
 }
