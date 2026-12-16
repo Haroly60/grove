@@ -313,14 +313,57 @@ export const POT_W = 96;
 export const POT_H = POT_W * 0.62;
 
 /** Горшок: y = 0 — верх земли, вниз до POT_H. */
-export function pot(color: string, w = POT_W): Poly[] {
+/** Форма горшка (M13, магазин): clay — обычный, glaze — с поясом и бликом, stripes — полосы, tub — кадка, cube — бетонный куб. */
+export type PotStyle = 'clay' | 'glaze' | 'stripes' | 'tub' | 'cube';
+
+export function pot(color: string, w = POT_W, style: PotStyle = 'clay'): Poly[] {
   const h = w * 0.62;
-  return [
+  if (style === 'cube') {
+    const x = w * 0.44;
+    return [
+      { pts: [[-x, 0], [0, 0], [0, h], [-x, h]], fill: shade(color, 0.06) },
+      { pts: [[0, 0], [x, 0], [x, h], [0, h]], fill: shade(color, -0.2) },
+      { pts: [[-x - 3, -5], [x + 3, -5], [x + 3, 3], [-x - 3, 3]], fill: shade(color, 0.16) },
+      { pts: [[-x, -5], [x, -5], [x - 4, -9], [-x + 4, -9]], fill: '#3a2f27' },
+    ];
+  }
+  if (style === 'tub') {
+    const top = w * 0.5;
+    const bot = w * 0.42;
+    const out: Poly[] = [];
+    const n = 6;
+    for (let i = 0; i < n; i++) {
+      const a = -1 + (2 * i) / n;
+      const b = -1 + (2 * (i + 1)) / n;
+      out.push({ pts: [[a * top, 0], [b * top, 0], [b * bot, h], [a * bot, h]], fill: shade(color, 0.1 - i * 0.06 + (i % 2) * 0.04) });
+    }
+    for (const k of [0.18, 0.78]) {
+      const y = h * k, hw = top - (top - bot) * k;
+      out.push({ pts: [[-hw - 1, y], [hw + 1, y], [hw + 1, y + 5], [-hw - 1, y + 5]], fill: '#3c3a36' });
+    }
+    out.push({ pts: [[-top, 0], [top, 0], [top - 3, -6], [-top + 3, -6]], fill: '#3a2f27' });
+    return out;
+  }
+  const base: Poly[] = [
     { pts: [[-w * 0.5, 0], [-w * 0.06, 0], [-w * 0.04, h], [-w * 0.38, h]], fill: shade(color, 0.04) },
     { pts: [[-w * 0.06, 0], [w * 0.5, 0], [w * 0.38, h], [-w * 0.04, h]], fill: shade(color, -0.22) },
     { pts: [[-w * 0.56, -4], [w * 0.56, -4], [w * 0.56, 12], [-w * 0.56, 12]], fill: shade(color, 0.12) },
     { pts: [[-w * 0.56, -4], [w * 0.56, -4], [w * 0.5, -9], [-w * 0.5, -9]], fill: '#3a2f27' },
   ];
+  // пояс на высоте y0…y1 по форме горшка (стенки сходятся книзу)
+  const band = (y0: number, y1: number, fill: string): Poly => {
+    const at = (y: number) => w * 0.5 - (w * 0.12 * y) / h;
+    return { pts: [[-at(y0), y0], [at(y0), y0], [at(y1), y1], [-at(y1), y1]], fill };
+  };
+  if (style === 'glaze') {
+    base.push(band(h * 0.5, h * 0.62, shade(color, 0.3)));
+    base.push({ pts: [[-w * 0.36, h * 0.2], [-w * 0.3, h * 0.2], [-w * 0.26, h * 0.42], [-w * 0.32, h * 0.42]], fill: shade(color, 0.45) });
+  }
+  if (style === 'stripes') {
+    base.push(band(h * 0.3, h * 0.42, '#ece4d4'));
+    base.push(band(h * 0.62, h * 0.74, '#ece4d4'));
+  }
+  return base;
 }
 
 const BUSH_GREENS = ['#4e8048', '#5b8f4f', '#3f7a52', '#6f9e4f'];

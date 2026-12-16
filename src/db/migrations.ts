@@ -201,6 +201,27 @@ export const MIGRATIONS: { version: number; sql: string[] }[] = [
       `ALTER TABLE rules ADD COLUMN rhythm_min INTEGER`,
     ],
   },
+  {
+    // M13 (SPEC §15.4): магазин. purchases — покупка (id buy:<вещь>, цена в записи; одна вещь на двух
+    // устройствах = одна запись); looks — выбранный вид (id pot:<направление>, decor:<направление>, plate, scene).
+    version: 9,
+    sql: [
+      `CREATE TABLE purchases (
+        id TEXT PRIMARY KEY,
+        item TEXT NOT NULL,
+        price INTEGER NOT NULL,
+        day TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted INTEGER NOT NULL DEFAULT 0
+      )`,
+      `CREATE TABLE looks (
+        id TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted INTEGER NOT NULL DEFAULT 0
+      )`,
+    ],
+  },
 ];
 
 /** `list` — для тестов: можно остановиться на старой версии схемы. */

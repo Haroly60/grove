@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { Apple, ChartColumn, CircleHelp, Inbox, Lightbulb, Settings, TreeDeciduous, Trees, type LucideIcon } from 'lucide-react';
+import logo from '../../docs/icon/grove-icon.svg';
+import { Apple, ChartColumn, CircleHelp, Inbox, Lightbulb, Settings, Store, TreeDeciduous, Trees, type LucideIcon } from 'lucide-react';
 import { sphereStates } from '../core/garden.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp, type Page } from '../store.ts';
@@ -8,6 +9,7 @@ import { useToday } from './useToday.ts';
 const ITEMS: [Page, LucideIcon, string][] = [
   ['tree', TreeDeciduous, ru.nav.tree],
   ['garden', Trees, ru.nav.garden],
+  ['shop', Store, ru.nav.shop],
   ['tasks', Apple, ru.nav.tasks],
   ['problem', Lightbulb, ru.nav.problem],
   ['inbox', Inbox, ru.nav.inbox],
@@ -49,11 +51,7 @@ export function Nav({ compact }: { compact: boolean }) {
   return (
     <nav className="flex min-h-0 flex-col gap-0.5 bg-panel px-3 pt-5 pb-4">
       <div className={`flex items-center gap-2 px-2.5 pb-5 text-lg font-semibold ${n.center}`}>
-        <svg viewBox="0 0 20 20" className="size-5 shrink-0" aria-hidden>
-          <path d="M10 18V9" stroke="var(--bark)" strokeWidth="2" fill="none" strokeLinecap="round" />
-          <circle cx="10" cy="7" r="5.5" fill="var(--accent)" />
-          <circle cx="13.5" cy="9.5" r="2.2" fill="var(--fruit)" />
-        </svg>
+        <img src={logo} alt="" className="size-6 shrink-0" />
         <span className={n.hide}>{ru.app}</span>
       </div>
       {ITEMS.map(([p, I, l]) => (

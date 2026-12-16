@@ -28,6 +28,8 @@ export const ENTITIES = {
   applications: ['option_id', 'problem_id', 'day', 'deleted'],
   sales: ['sphere_id', 'day', 'deleted'],
   feedings: ['task_id', 'sphere_id', 'amount', 'day', 'deleted'],
+  purchases: ['item', 'price', 'day', 'deleted'],
+  looks: ['value', 'deleted'],
   rules: [
     'sphere_id', 'if_text', 'then_text', 'why', 'version', 'prev_id', 'status',
     'queue_pos', 'exp_start', 'exp_days', 'source_note_id', 'created_at', 'per_week', 'rhythm_min', 'deleted',

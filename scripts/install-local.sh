@@ -43,7 +43,7 @@ install -Dm644 "$I/64x64.png"         "$ICONS/64x64/apps/grove.png"
 install -Dm644 "$I/128x128.png"       "$ICONS/128x128/apps/grove.png"
 install -Dm644 "$I/128x128@2x.png"    "$ICONS/256x256/apps/grove.png"
 install -Dm644 "$I/icon.png"          "$ICONS/512x512/apps/grove.png"
-install -Dm644 app-icon.svg           "$ICONS/scalable/apps/grove.svg"
+install -Dm644 docs/icon/grove-icon.svg "$ICONS/scalable/apps/grove.svg"
 
 # StartupWMClass = app id окна на Wayland («grove»): иконка и у открытого окна.
 cat > "$APPS/grove.desktop" <<EOF

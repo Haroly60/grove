@@ -168,3 +168,32 @@ describe('M11: балансы сада после синхронизации (§
     expect(a.coins).toBe(3 * 2);
   });
 });
+
+describe('M13: покупки на двух устройствах (§15.6)', () => {
+  it('одна и та же вещь — одна трата; разные — долг виден, баланс не уходит в минус', async () => {
+    const { economy } = await import('../core/economy.ts');
+    const { checkId } = await import('../core/checks.ts');
+    const { purchaseId, spentOf } = await import('../core/shop.ts');
+    const pc = await device(T), laptop = await device(T + 5);
+    const id = await sharedRule(pc, laptop);
+    const sid = (await rule(pc, id))!.sphere_id;
+    for (const day of ['2026-12-01', '2026-12-02', '2026-12-03']) await pc.g.upsert('checks', checkId(id, day), { target_id: id, day, answer: 'yes', reason: null, reason_text: '' });
+    await pc.g.upsert('sales', `sale:${sid}:2026-12-03`, { sphere_id: sid, day: '2026-12-03' });
+    await sync(pc);
+    await sync(laptop); // у обоих 6 монет
+    const buy = (d: Dev, item: string, price: number) => d.g.upsert('purchases', purchaseId(item), { item, price, day: '2026-12-04', deleted: 0 });
+    await buy(pc, 'plate.wood', 4);
+    await buy(laptop, 'plate.wood', 4);
+    for (const d of [pc, laptop, pc]) await sync(d);
+    const eco = async (d: Dev) => economy(await d.g.rules(), await d.g.checks(), [], [], await d.g.sales(), await d.g.feedings(), spentOf(await d.g.purchases()));
+    expect(await pc.g.purchases()).toHaveLength(1);
+    expect(await eco(pc)).toMatchObject({ coins: 2, debt: 0 });
+    // офлайн каждый купил разное, на что хватало (по 2)
+    await buy(pc, 'decor.stones', 2);
+    await buy(laptop, 'decor.books', 2);
+    for (const d of [pc, laptop, pc]) await sync(d);
+    const [a, b] = [await eco(pc), await eco(laptop)];
+    expect(a).toEqual(b);
+    expect(a).toMatchObject({ coins: 0, debt: 2 });
+  });
+});

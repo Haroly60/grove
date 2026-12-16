@@ -73,6 +73,8 @@ export interface SphereEco {
 
 export interface Economy {
   coins: number;
+  /** траты больше заработанного (покупки на двух устройствах одновременно) — новые монеты сначала закроют её */
+  debt: number;
   spheres: Map<string, SphereEco>;
   /** непроданные плоды по правилам — для кустов */
   unsoldByRule: Map<string, number>;
@@ -142,7 +144,7 @@ export function economy(
     if (mine.every((x) => x.done_day)) coins += Math.ceil(earned * RATES.bonusShare);
   }
 
-  return { coins: Math.max(0, coins - spent), spheres, unsoldByRule, fedByTask };
+  return { coins: Math.max(0, coins - spent), debt: Math.max(0, spent - coins), spheres, unsoldByRule, fedByTask };
 }
 
 /** Что даст продажа урожая направлений: для строки рынка. */

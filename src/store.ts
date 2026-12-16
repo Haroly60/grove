@@ -4,7 +4,8 @@ import { uuidv7 } from './core/ids.ts';
 import type { Value } from './core/oplog.ts';
 import { DEFAULT_MAX_EXPERIMENTS, queueEnd, queueFront, TEMPLATES, type Status } from './core/rules.ts';
 import { connect } from './db/connect.ts';
-import type { Aim, Application, Check, Feeding, Grove, Intention, Item, Note, OptionRow, Problem, Rule, Sale, Slice, Sphere, Task } from './db/grove.ts';
+import type { Aim, Application, Check, Feeding, Grove, Intention, Item, Look, Note, OptionRow, Problem, Purchase, Rule, Sale, Slice, Sphere, Task } from './db/grove.ts';
+import { itemById, lookKey, purchaseId, spentOf, type Kind } from './core/shop.ts';
 import { economy, feedCost } from './core/economy.ts';
 import { DEFAULT_CAPACITY, type Capacity } from './core/plan.ts';
 import { checkId, type Answer, type Reason } from './core/checks.ts';
@@ -16,7 +17,7 @@ import { budgetCapacity, readBudget, rhythmDaily, type DayBudget } from './core/
 import { parseChecklist } from './core/checklist.ts';
 import { ru } from './i18n/ru.ts';
 
-export type Page = 'tree' | 'garden' | 'tasks' | 'problem' | 'inbox' | 'stats' | 'settings' | 'help';
+export type Page = 'tree' | 'garden' | 'shop' | 'tasks' | 'problem' | 'inbox' | 'stats' | 'settings' | 'help';
 
 export type Dialog =
   | { kind: 'rule'; id?: string; sphereId?: string; noteId?: string }
@@ -56,6 +57,8 @@ interface AppState {
   notes: Note[];
   /** корзина Входящих: удалённые записи за TRASH_DAYS дней */
   trash: Note[];
+  /** удалённые цели, 30 дней */
+  taskTrash: Task[];
   checks: Check[];
   intentions: Intention[];
   tasks: Task[];
@@ -71,6 +74,8 @@ interface AppState {
   applications: Application[];
   sales: Sale[];
   feedings: Feeding[];
+  purchases: Purchase[];
+  looks: Look[];
   bedtime: string;
   /** записи, о которых сказали «Это новое» — им не показываем «похоже» */
   markedNew: string[];
@@ -117,6 +122,7 @@ interface AppState {
   setNoteKind(id: string, kind: Note['kind']): Promise<void>;
   deleteNote(id: string): Promise<void>;
   restoreNote(id: string): Promise<void>;
+  restoreTask(id: string): Promise<void>;
 
   addSphere(name: string): Promise<string | null>;
   renameSphere(id: string, name: string): Promise<void>;
@@ -143,6 +149,10 @@ interface AppState {
   sell(sphereIds: string[]): Promise<void>;
   /** подкормить цель: уровень пышности за удобрение её направления */
   feed(taskId: string): Promise<void>;
+  /** Купить вещь (если монет хватает) и сразу выбрать её; sphereId — для горшка и украшения. */
+  buy(item: string, sphereId?: string): Promise<void>;
+  /** Выбрать купленную вещь. */
+  choose(kind: Kind, item: string, sphereId?: string): Promise<void>;
   shiftTask(id: string, personalDue: string): Promise<void>;
   deleteTask(id: string): Promise<void>;
   setCapacity(c: Capacity): Promise<void>;
@@ -150,6 +160,13 @@ interface AppState {
   chooseOption(problemId: string, optionId: string): Promise<boolean>;
   cancelApplication(id: string): Promise<void>;
   deferProblem(problemId: string | null): Promise<void>;
+  /** Правка «Что-то мешает» (§5.1 «всё редактируемо»). */
+  addProblem(name: string): Promise<string | null>;
+  changeProblem(id: string, fields: { name?: string; sphere_id?: string | null }): Promise<void>;
+  deleteProblem(id: string): Promise<void>;
+  addOption(problemId: string, title: string): Promise<void>;
+  changeOption(id: string, fields: Partial<Pick<OptionRow, 'title' | 'duration_min' | 'energy' | 'window_to' | 'effects' | 'cost'>>): Promise<void>;
+  deleteOption(id: string): Promise<void>;
   setBedtime(t: string): Promise<void>;
   markNew(noteId: string): Promise<void>;
   setReviewDay(d: number): Promise<void>;
@@ -232,6 +249,7 @@ export const useApp = create<AppState>((set, get) => {
     frame: 'none',
     notes: [],
     trash: [],
+    taskTrash: [],
     checks: [],
     intentions: [],
     tasks: [],
@@ -242,6 +260,8 @@ export const useApp = create<AppState>((set, get) => {
     applications: [],
     sales: [],
     feedings: [],
+    purchases: [],
+    looks: [],
     bedtime: '23:30',
     markedNew: [],
     syncDir: null,
@@ -308,7 +328,7 @@ export const useApp = create<AppState>((set, get) => {
         g.getMeta('reminders'),
       ]);
       const [df, tasks, slices, capacity, budgetJson, tp, tc] = await Promise.all([g.getMeta('day_focus'), g.tasks(), g.slices(), g.getMeta('capacity'), g.getMeta('day_budget'), g.getMeta('today_plan'), g.getMeta('today_carry')]);
-      const [sales, feedings, trash, aims] = await Promise.all([g.sales(), g.feedings(), g.trashNotes(TRASH_DAYS), g.aims()]);
+      const [sales, feedings, trash, aims, purchases, looks, taskTrash] = await Promise.all([g.sales(), g.feedings(), g.trashNotes(TRASH_DAYS), g.aims(), g.purchases(), g.looks(), g.trashTasks(TRASH_DAYS)]);
       const [problems, options, applications, bedtime, later, markedNew, reviewDay, reviewDone, syncDir, syncLast] = await Promise.all([g.problems(), g.options(), g.applications(), g.getMeta('bedtime'), g.getMeta('problem_later'), g.getMeta('marked_new'), g.getMeta('review_day'), g.getMeta('review_done'), g.getMeta('sync_dir'), g.getMeta('sync_last')]);
       const live = new Set(spheres.map((s) => s.id));
       const manual: Capacity = capacity ? JSON.parse(capacity) : DEFAULT_CAPACITY;
@@ -329,6 +349,8 @@ export const useApp = create<AppState>((set, get) => {
         applications,
         sales,
         feedings,
+        purchases,
+        looks,
         bedtime: bedtime ?? '23:30',
         markedNew: markedNew ? JSON.parse(markedNew) : [],
         reviewDay: reviewDay ? Number(reviewDay) : REVIEW_DEFAULT_DAY,
@@ -341,6 +363,7 @@ export const useApp = create<AppState>((set, get) => {
         rules: rules.filter((r) => live.has(r.sphere_id)),
         notes,
         trash,
+        taskTrash: taskTrash.filter((t) => live.has(t.sphere_id)),
         checks,
         intentions,
         skips: skips ? JSON.parse(skips) : {},
@@ -379,6 +402,11 @@ export const useApp = create<AppState>((set, get) => {
       await getCurrentWindow().setDecorations(!custom);
       await get().grove?.setMeta('titlebar', custom ? 'custom' : 'native');
       set({ frame: custom ? 'custom' : 'native' });
+    },
+
+    async restoreTask(id) {
+      const ok = await run((g) => g.change('tasks', id, { deleted: 0 }));
+      if (ok) get().say(ru.tasks.restored);
     },
 
     async restoreNote(id) {
@@ -605,7 +633,7 @@ export const useApp = create<AppState>((set, get) => {
     async toggleSlice(id, day) {
       const coins = () => {
         const x = get();
-        return economy(x.rules, x.checks, x.tasks, x.slices, x.sales, x.feedings).coins;
+        return economy(x.rules, x.checks, x.tasks, x.slices, x.sales, x.feedings, spentOf(x.purchases)).coins;
       };
       const before = coins();
       const ok = await run((g) => g.change('slices', id, { done_day: day }));
@@ -640,6 +668,32 @@ export const useApp = create<AppState>((set, get) => {
         fid = await g.create('feedings', { task_id: taskId, sphere_id: t.sphere_id, amount, day: today() });
       });
       if (ok) get().say(ru.eco.fed, () => get().grove!.change('feedings', fid, { deleted: 1 }).then(get().reload));
+    },
+
+    async buy(item, sphereId) {
+      const it = itemById(item);
+      const x = get();
+      if (!it || x.purchases.some((p) => p.item === item)) return;
+      const coins = economy(x.rules, x.checks, x.tasks, x.slices, x.sales, x.feedings, spentOf(x.purchases)).coins;
+      if (coins < it.price) return;
+      const key = lookKey(it.kind, sphereId);
+      const prev = x.looks.find((l) => l.id === key)?.value ?? null;
+      const id = purchaseId(item);
+      const ok = await run(async (g) => {
+        await g.upsert('purchases', id, { item, price: it.price, day: today(), deleted: 0 });
+        await g.upsert('looks', key, { value: item, deleted: 0 });
+      });
+      if (ok)
+        get().say(ru.shop.bought(it.name, it.price), async () => {
+          const g = get().grove!;
+          await g.change('purchases', id, { deleted: 1 });
+          await g.upsert('looks', key, prev ? { value: prev, deleted: 0 } : { value: '', deleted: 1 });
+          await get().reload();
+        });
+    },
+
+    async choose(kind, item, sphereId) {
+      await run((g) => g.upsert('looks', lookKey(kind, sphereId), { value: item, deleted: 0 }));
     },
 
     async shiftTask(id, personalDue) {
@@ -711,6 +765,47 @@ export const useApp = create<AppState>((set, get) => {
 
     async cancelApplication(id) {
       await run((g) => g.remove('applications', id));
+    },
+
+    async addProblem(name) {
+      const n = name.trim();
+      if (!n) return null;
+      let id: string | null = null;
+      const pos = Math.max(-1, ...get().problems.map((p) => p.position)) + 1;
+      await run(async (g) => {
+        id = await g.create('problems', { name: n, sphere_id: null, position: pos });
+      });
+      return id;
+    },
+
+    async changeProblem(id, fields) {
+      if (fields.name !== undefined && !fields.name.trim()) return;
+      await run((g) => g.change('problems', id, fields.name !== undefined ? { ...fields, name: fields.name.trim() } : fields));
+    },
+
+    async deleteProblem(id) {
+      const name = get().problems.find((p) => p.id === id)?.name ?? '';
+      const ok = await run((g) => g.remove('problems', id));
+      if (ok) get().say(ru.problems.edit.deleted(name), () => get().grove!.change('problems', id, { deleted: 0 }).then(get().reload));
+    },
+
+    async addOption(problemId, title) {
+      const t = title.trim();
+      if (!t) return;
+      const pos = Math.max(-1, ...get().options.filter((o) => o.problem_id === problemId).map((o) => o.position)) + 1;
+      // новый вариант: эффективность по умолчанию 0.5 — дальше её уточняют вечерние «помогло?»
+      await run((g) => g.create('options', { problem_id: problemId, title: t, duration_min: 15, energy: 'mid', window_to: null, effects: '', cost: 0, base: 0.5, position: pos }).then(() => undefined));
+    },
+
+    async changeOption(id, fields) {
+      if (fields.title !== undefined && !fields.title.trim()) return;
+      await run((g) => g.change('options', id, fields.title !== undefined ? { ...fields, title: fields.title.trim() } : fields));
+    },
+
+    async deleteOption(id) {
+      const title = get().options.find((o) => o.id === id)?.title ?? '';
+      const ok = await run((g) => g.remove('options', id));
+      if (ok) get().say(ru.problems.edit.optionDeleted(title), () => get().grove!.change('options', id, { deleted: 0 }).then(get().reload));
     },
 
     async deferProblem(problemId) {

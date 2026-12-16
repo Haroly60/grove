@@ -1,13 +1,14 @@
 // «Что-то мешает» (SPEC §5, DESIGN §7): проблема → контекст → «Лучше всего сейчас» с причинами,
 // остальные варианты списком, неподходящие серым с причиной.
 import { useMemo, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Plus, X } from 'lucide-react';
+import type { OptionRow } from '../db/grove.ts';
 import { addDays } from '../core/checks.ts';
 import { fmtMin, plan } from '../core/plan.ts';
 import { historyOf, minutesToBed, nothingFits, rankOptions, type Context, type Effect, type Energy, type OptionLike, type Ranked } from '../core/scoring.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp } from '../store.ts';
-import { Act, Chip, Primary, Quiet, SectionHead } from '../ui/kit.tsx';
+import { Act, Chip, Primary, Quiet, SectionHead, TimeField } from '../ui/kit.tsx';
 import { useToday } from '../ui/useToday.ts';
 
 /** Контекст §5.2 из данных приложения. */
@@ -46,7 +47,130 @@ function Option({ r, onPick, chosen }: { r: Ranked; onPick: () => void; chosen: 
   );
 }
 
-function ProblemView({ problemId, onBack }: { problemId: string; onBack: () => void }) {
+const EFFECTS: Effect[] = ['restores', 'closes_task', 'protects_sleep', 'reduces_load'];
+const input = 'h-10 rounded-lg border border-line bg-surface px-3 outline-none focus:border-accent';
+
+/** Строка, которая сохраняется по Enter и при уходе из поля. */
+function Line({ value, onSave, className = '', placeholder, label }: { value: string; onSave: (v: string) => void; className?: string; placeholder?: string; label: string }) {
+  const [v, setV] = useState(value);
+  const commit = () => v.trim() && v.trim() !== value && onSave(v);
+  return (
+    <input
+      aria-label={label}
+      className={`${input} ${className}`}
+      value={v}
+      placeholder={placeholder}
+      onChange={(e) => setV(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()}
+    />
+  );
+}
+
+function OptionEdit({ o }: { o: OptionRow }) {
+  const st = useApp();
+  const effects = o.effects ? (o.effects.split(',') as Effect[]) : [];
+  const ch = (f: Parameters<typeof st.changeOption>[1]) => void st.changeOption(o.id, f);
+  const e = ru.problems.edit;
+  return (
+    <div className="border-t border-line py-4 first:border-t-0">
+      <div className="flex items-center gap-2">
+        <Line key={o.title} label={ru.problems.edit.options} className="min-w-0 flex-1 font-medium" value={o.title} onSave={(title) => ch({ title })} />
+        <Quiet className="px-2" aria-label={e.removeOption} title={e.removeOption} onClick={() => void st.deleteOption(o.id)}>
+          <X size={16} strokeWidth={1.5} />
+        </Quiet>
+      </div>
+      <div className="mt-3 grid grid-cols-[110px_1fr] items-center gap-x-3 gap-y-2.5 text-sm">
+        <span className="text-muted">{e.duration}</span>
+        <TimeField small label={e.duration} className="w-36" value={o.duration_min} onChange={(v) => v && ch({ duration_min: v })} />
+        <span className="text-muted">{e.energy}</span>
+        <span className="flex gap-2">
+          {(['low', 'mid', 'high'] as const).map((x) => (
+            <Chip key={x} on={o.energy === x} className="h-8 px-3 text-sm" onClick={() => ch({ energy: x })}>
+              {ru.problems.energyLevels[x]}
+            </Chip>
+          ))}
+        </span>
+        <span className="text-muted">{e.until}</span>
+        <span className="flex items-center gap-3">
+          <input type="time" aria-label={e.until} className={`${input} h-8 w-28`} value={o.window_to ?? ''} onChange={(ev) => ch({ window_to: ev.target.value || null })} />
+          <span className="text-faint">{e.untilHint}</span>
+        </span>
+        <span className="text-muted">{e.effects}</span>
+        <span className="flex flex-wrap gap-2">
+          {EFFECTS.map((x) => (
+            <Chip key={x} on={effects.includes(x)} className="h-8 px-3 text-sm" onClick={() => ch({ effects: (effects.includes(x) ? effects.filter((y) => y !== x) : [...effects, x]).join(',') })}>
+              {e.effectNames[x]}
+            </Chip>
+          ))}
+        </span>
+        <span className="text-muted">{e.cost}</span>
+        <span className="flex flex-wrap gap-2">
+          {e.costNames.map((n, i) => (
+            <Chip key={n} on={o.cost === i} className="h-8 px-3 text-sm" onClick={() => ch({ cost: i })}>
+              {n}
+            </Chip>
+          ))}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function ProblemEdit({ problemId, onDone, onDeleted }: { problemId: string; onDone: () => void; onDeleted: () => void }) {
+  const st = useApp();
+  const p = st.problems.find((x) => x.id === problemId)!;
+  const opts = st.options.filter((o) => o.problem_id === problemId);
+  const [nw, setNw] = useState('');
+  const e = ru.problems.edit;
+  return (
+    <>
+      <div className="mb-6 flex items-center gap-3">
+        <Line key={p.name} label={e.name} className="min-w-0 flex-1 text-xl font-semibold" value={p.name} onSave={(name) => void st.changeProblem(p.id, { name })} />
+        <Primary onClick={onDone}>{e.done}</Primary>
+      </div>
+      <div className="mb-8 flex flex-wrap items-center gap-2">
+        <span className="mr-1 text-sm text-muted">{e.sphere}</span>
+        <Chip on={!p.sphere_id} className="h-8 px-3 text-sm" onClick={() => void st.changeProblem(p.id, { sphere_id: null })}>
+          {e.noSphere}
+        </Chip>
+        {st.spheres.map((s) => (
+          <Chip key={s.id} on={p.sphere_id === s.id} className="h-8 px-3 text-sm" onClick={() => void st.changeProblem(p.id, { sphere_id: s.id })}>
+            {s.name}
+          </Chip>
+        ))}
+      </div>
+      <SectionHead title={e.options} />
+      {!opts.length && <p className="py-3 text-muted">{e.empty}</p>}
+      {opts.map((o) => (
+        <OptionEdit key={o.id} o={o} />
+      ))}
+      <div className="flex items-center gap-2 border-t border-line pt-4">
+        <input
+          aria-label={e.optionPlaceholder}
+          className={`${input} min-w-0 flex-1`}
+          placeholder={e.optionPlaceholder}
+          value={nw}
+          onChange={(ev) => setNw(ev.target.value)}
+          onKeyDown={(ev) => {
+            if (ev.key === 'Enter' && nw.trim()) {
+              void st.addOption(p.id, nw);
+              setNw('');
+            }
+          }}
+        />
+        <Quiet className="px-2" aria-label={e.optionPlaceholder} disabled={!nw.trim()} onClick={() => (void st.addOption(p.id, nw), setNw(''))}>
+          <Plus size={16} strokeWidth={1.5} />
+        </Quiet>
+      </div>
+      <Quiet danger className="mt-8 -ml-2.5" onClick={() => (void st.deleteProblem(p.id), onDeleted())}>
+        {e.remove}
+      </Quiet>
+    </>
+  );
+}
+
+function ProblemView({ problemId, onBack, editing, setEditing }: { problemId: string; onBack: () => void; editing: boolean; setEditing: (v: boolean) => void }) {
   const st = useApp();
   const today = useToday();
   const [energy, setEnergy] = useState<Energy>('mid');
@@ -75,12 +199,25 @@ function ProblemView({ problemId, onBack }: { problemId: string; onBack: () => v
     ctx.urgent[0] ? ru.problems.urgent(ctx.urgent[0].title, ctx.urgent[0].due) : '',
   ].filter(Boolean);
 
+  if (editing)
+    return (
+      <>
+        <Quiet className="-ml-2.5 mb-2" onClick={onBack}>
+          ← {ru.problems.all}
+        </Quiet>
+        <ProblemEdit problemId={problemId} onDone={() => setEditing(false)} onDeleted={onBack} />
+      </>
+    );
+
   return (
     <>
       <Quiet className="-ml-2.5 mb-2" onClick={onBack}>
         ← {ru.problems.all}
       </Quiet>
-      <h1 className="mb-4 text-2xl font-semibold tracking-[-0.01em]">{problem.name}</h1>
+      <div className="mb-4 flex items-baseline justify-between gap-4">
+        <h1 className="text-2xl font-semibold tracking-[-0.01em]">{problem.name}</h1>
+        <Quiet onClick={() => setEditing(true)}>{ru.problems.edit.open}</Quiet>
+      </div>
       <div className="mb-6 flex flex-wrap items-center gap-2">
         {tags.map((t) => (
           <span key={t} className="rounded-full bg-surface-2 px-2.5 py-0.5 text-sm text-muted">
@@ -147,6 +284,8 @@ export function ProblemsPage() {
   const st = useApp();
   const today = useToday();
   const [sel, setSel] = useState<string | null>(st.problemLater && st.problemLater.day === today ? st.problemLater.problemId : null);
+  const [editing, setEditing] = useState(false);
+  const [nw, setNw] = useState('');
   const sphere = (id: string | null) => st.spheres.find((s) => s.id === id)?.name;
   const todayApps = st.applications.filter((a) => a.day === today && !st.checks.some((c) => c.target_id === a.id && c.day === today));
 
@@ -156,8 +295,11 @@ export function ProblemsPage() {
         <div className="mx-auto max-w-[760px]">
           <ProblemView
             problemId={sel}
+            editing={editing}
+            setEditing={setEditing}
             onBack={() => {
               setSel(null);
+              setEditing(false);
               if (st.problemLater?.problemId === sel && st.problemLater.day === today) void st.deferProblem(null);
             }}
           />
@@ -188,6 +330,24 @@ export function ProblemsPage() {
             </button>
           );
         })}
+        <div className="mt-6 flex items-center gap-2">
+          <input
+            aria-label={ru.problems.edit.add}
+            className={`${input} min-w-0 flex-1`}
+            placeholder={ru.problems.edit.addPlaceholder}
+            value={nw}
+            onChange={(e) => setNw(e.target.value)}
+            onKeyDown={async (e) => {
+              if (e.key !== 'Enter' || !nw.trim()) return;
+              const id = await st.addProblem(nw);
+              setNw('');
+              if (id) {
+                setSel(id);
+                setEditing(true);
+              }
+            }}
+          />
+        </div>
       </div>
     </main>
   );

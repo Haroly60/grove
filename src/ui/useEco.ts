@@ -1,6 +1,7 @@
 // Балансы сада из записей (economy.ts) — пересчёт при любом изменении данных.
 import { useMemo } from 'react';
 import { economy } from '../core/economy.ts';
+import { spentOf } from '../core/shop.ts';
 import { useApp } from '../store.ts';
 
 export function useEco() {
@@ -10,5 +11,6 @@ export function useEco() {
   const slices = useApp((s) => s.slices);
   const sales = useApp((s) => s.sales);
   const feedings = useApp((s) => s.feedings);
-  return useMemo(() => economy(rules, checks, tasks, slices, sales, feedings), [rules, checks, tasks, slices, sales, feedings]);
+  const purchases = useApp((s) => s.purchases);
+  return useMemo(() => economy(rules, checks, tasks, slices, sales, feedings, spentOf(purchases)), [rules, checks, tasks, slices, sales, feedings, purchases]);
 }

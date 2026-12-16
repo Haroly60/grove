@@ -7,6 +7,7 @@ import { useApp } from '../store.ts';
 import { Act, Quiet } from '../ui/kit.tsx';
 import { Greenhouse } from '../ui/Greenhouse.tsx';
 import { useEco } from '../ui/useEco.ts';
+import { useLook } from '../ui/useLook.ts';
 import { useToday } from '../ui/useToday.ts';
 
 function dateLine(now: Date): string {
@@ -17,6 +18,8 @@ function dateLine(now: Date): string {
 export function TreePage() {
   const { spheres, rules, focus, setFocus, open, sell, aims } = useApp();
   const eco = useEco();
+  const look = useLook();
+  const go = useApp((s) => s.go);
   const checks = useApp((s) => s.checks);
   const tasks = useApp((s) => s.tasks);
   const slices = useApp((s) => s.slices);
@@ -41,15 +44,16 @@ export function TreePage() {
           <h1 className="mt-1 text-2xl font-semibold tracking-[-0.01em]">{sphere ? sphere.name : ru.greenhouse.title}</h1>
         </div>
         <div className="flex items-center gap-5">
-          <span className="text-sm text-muted" title={ru.eco.coinsWhy}>
+          <button type="button" className="text-sm text-muted hover:text-fg" title={ru.eco.coinsWhy} onClick={() => go('shop')}>
             {ru.eco.coins} <span className="font-medium text-fg tabular-nums">{eco.coins}</span>
-          </span>
+          </button>
           {sphere && <Quiet onClick={() => setFocus(null)}>← {ru.tree.back}</Quiet>}
         </div>
       </header>
       <div className="absolute top-24 right-8 bottom-6 left-8">
         {spheres.length ? (
           <Greenhouse
+            look={look}
             shelves={shelves}
             focus={focus}
             onGoal={(id) => open({ kind: 'task', id })}

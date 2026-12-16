@@ -3,7 +3,8 @@
 // Раскладка в пикселях контейнера: текст табличек не масштабируется вместе с растениями.
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { GoalView, Shelf } from '../core/greenhouse.ts';
-import { bounds, bush, flower, pot, POT_H, POT_W, SCENE, seedOf, SMALL_POT_W, speciesById, toSvg, tree } from '../core/plant.ts';
+import { bounds, bush, flower, pot, POT_H, POT_W, SCENE, seedOf, SMALL_POT_W, speciesById, toSvg, tree, type PotStyle } from '../core/plant.ts';
+import { decor, DECOR_W, scene, type PlateItem, type SceneId } from '../core/shop.ts';
 import { ru } from '../i18n/ru.ts';
 
 const PLANK = 24; // передняя доска полки с подписью направления
@@ -23,14 +24,24 @@ function scaleFor(goals: GoalView[], rowH: number, max: number): number {
   return Math.min(max, (rowH - PLANK - PLATE_H - 14) / (tallest + POT_H));
 }
 
-function Plate({ g, x, y, w }: { g: GoalView; x: number; y: number; w: number }) {
+/** Внешний вид из магазина (M13): горшок и украшение по направлениям, табличка и фон — общие. */
+export interface Look {
+  pots: Map<string, { color: string; style: PotStyle }>;
+  decor: Map<string, string>;
+  plate: PlateItem;
+  scene: SceneId;
+}
+
+export function Plate({ g, x, y, w, look }: { g: GoalView; x: number; y: number; w: number; look: PlateItem }) {
+  const custom = look.id !== 'plate.default';
   return (
     <g>
-      <rect x={x - w / 2} y={y} width={w} height={PLATE_H} rx={6} fill="var(--surface)" stroke="var(--line)" />
-      <text x={x} y={y + 16} textAnchor="middle" fontSize={13} fontWeight={500} fill="var(--fg)">
+      <rect x={x - w / 2} y={y} width={w} height={PLATE_H} rx={look.hole ? 3 : 6} fill={look.bg} stroke={look.line} strokeWidth={look.id === 'plate.chalk' ? 3 : 1} />
+      {look.hole && <circle cx={x - w / 2 + 9} cy={y + PLATE_H / 2} r={2.5} fill="var(--bg)" />}
+      <text x={x} y={y + 16} textAnchor="middle" fontSize={13} fontWeight={500} fill={look.fg}>
         {cut(g.title, Math.floor((w - 16) / 7.3))}
       </text>
-      <text x={x} y={y + 31} textAnchor="middle" fontSize={11.5} fill={g.finished ? 'var(--accent)' : 'var(--muted)'}>
+      <text x={x} y={y + 31} textAnchor="middle" fontSize={11.5} fill={g.finished && !custom ? 'var(--accent)' : look.muted}>
         {g.finished ? ru.greenhouse.done : ru.greenhouse.progress(g.done, g.total)}
       </text>
     </g>
@@ -78,7 +89,7 @@ function BushBox({ bushes, x1, y, sb, max }: { bushes: Shelf['bushes']; x1: numb
 }
 
 /** Горшки целей в ряд слева; табличка над растением. */
-function Pots({ goals, shelfY, top, slot, s, color, onGoal }: { goals: GoalView[]; shelfY: number; top: number; slot: number; s: number; color: string; onGoal: (id: string) => void }) {
+function Pots({ goals, shelfY, top, slot, s, pot: pl, plate, onGoal }: { goals: GoalView[]; shelfY: number; top: number; slot: number; s: number; pot: { color: string; style: PotStyle }; plate: PlateItem; onGoal: (id: string) => void }) {
   return (
     <>
       {goals.map((g, i) => {
@@ -93,8 +104,8 @@ function Pots({ goals, shelfY, top, slot, s, color, onGoal }: { goals: GoalView[
           <g key={g.id} className="cursor-pointer" onClick={() => onGoal(g.id)}>
             <title>{g.title}</title>
             <rect x={x - slot / 2 + 4} y={top} width={slot - 8} height={shelfY - top} fill="transparent" />
-            <g transform={`translate(${x} ${groundY}) scale(${ps})`} dangerouslySetInnerHTML={{ __html: toSvg(plant) + toSvg(pot(color, pw)) }} />
-            <Plate g={g} x={x} y={Math.max(top + 2, plantTop - PLATE_H - 8)} w={slot - 14} />
+            <g transform={`translate(${x} ${groundY}) scale(${ps})`} dangerouslySetInnerHTML={{ __html: toSvg(plant) + toSvg(pot(pl.color, pw, pl.style)) }} />
+            <Plate g={g} x={x} y={Math.max(top + 2, plantTop - PLATE_H - 8)} w={slot - 14} look={plate} />
           </g>
         );
       })}
@@ -114,7 +125,19 @@ function useSize() {
   return [ref, size] as const;
 }
 
+/** Украшение на полке: низ — на полке y, середина — x. */
+function Decor({ id, x, y, k }: { id: string; x: number; y: number; k: number }) {
+  if (id === 'decor.none') return null;
+  return <g transform={`translate(${x} ${y}) scale(${k})`} pointerEvents="none" dangerouslySetInnerHTML={{ __html: toSvg(decor(id)) }} />;
+}
+
+export function SceneBg({ id, w, h }: { id: SceneId; w: number; h: number }) {
+  if (id === 'none' || !w) return null;
+  return <svg width={w} height={h} className="pointer-events-none absolute inset-0" aria-hidden dangerouslySetInnerHTML={{ __html: toSvg(scene(id, w, h)) }} />;
+}
+
 interface Props {
+  look: Look;
   shelves: Shelf[];
   onSell: (sphereId: string) => void;
   focus: string | null;
@@ -128,13 +151,14 @@ export function Greenhouse(p: Props) {
   const shelf = p.focus ? p.shelves.find((s) => s.id === p.focus) : undefined;
   return (
     <div ref={ref} className="absolute inset-0 overflow-x-hidden overflow-y-auto">
+      <SceneBg id={p.look.scene} w={size.w} h={size.h} />
       {size.w > 0 && (shelf ? <One {...p} shelf={shelf} w={size.w} h={size.h} /> : <All {...p} w={size.w} h={size.h} />)}
     </div>
   );
 }
 
 /** Все полки сразу: одна полка = одно направление, один масштаб на всех. */
-function All({ shelves, onGoal, onShelf, onPlant, w, h }: Props & { w: number; h: number }) {
+function All({ shelves, onGoal, onShelf, onPlant, look, w, h }: Props & { w: number; h: number }) {
   const n = Math.max(1, shelves.length);
   const rowH = Math.max(150, Math.floor(h / n));
   const s = scaleFor(
@@ -144,12 +168,14 @@ function All({ shelves, onGoal, onShelf, onPlant, w, h }: Props & { w: number; h
   );
   const sb = Math.min(0.85, s * 1.9);
   return (
-    <svg width={w} height={rowH * n} className="block">
+    <svg width={w} height={rowH * n} className="relative block">
       {shelves.map((sh, i) => {
         const top = i * rowH;
         const shelfY = top + rowH - 6 - PLANK;
         const nb = Math.min(sh.bushes.length, 4);
-        const boxW = nb ? nb * BUSH_W * sb + 24 : 0;
+        const dec = look.decor.get(sh.id) ?? 'decor.none';
+        const dk = Math.min(1, sb * 1.15);
+        const boxW = (nb ? nb * BUSH_W * sb + 24 : 0) + (dec !== 'decor.none' ? DECOR_W * dk + 8 : 0);
         const slot = Math.max(SLOT_MIN, 230 * s);
         let fit = Math.max(1, Math.floor((w - boxW - 16) / slot));
         // «ещё N» должно влезть до ящика с кустами
@@ -158,7 +184,8 @@ function All({ shelves, onGoal, onShelf, onPlant, w, h }: Props & { w: number; h
         const more = sh.goals.length - goals.length;
         return (
           <g key={sh.id} opacity={sh.dormant ? 0.45 : 1}>
-            <Pots goals={goals} shelfY={shelfY} top={top} slot={slot} s={s} color={sh.pot} onGoal={onGoal} />
+            <Pots goals={goals} shelfY={shelfY} top={top} slot={slot} s={s} pot={look.pots.get(sh.id) ?? { color: sh.pot, style: 'clay' }} plate={look.plate} onGoal={onGoal} />
+            <Decor id={dec} x={w - (nb ? nb * BUSH_W * sb + 24 : 0) - (DECOR_W * dk) / 2 - 8} y={shelfY} k={dk} />
             {!sh.goals.length && (
               <text x={8} y={shelfY - 14} fontSize={13} fill="var(--faint)">
                 {ru.greenhouse.empty}{' '}
@@ -183,9 +210,10 @@ function All({ shelves, onGoal, onShelf, onPlant, w, h }: Props & { w: number; h
 }
 
 /** Одна полка крупно: цели рядами, внизу — грядка правил целиком. */
-function One({ shelf, onGoal, onPlant, onSell, w, h }: Props & { shelf: Shelf; w: number; h: number }) {
+function One({ shelf, onGoal, onPlant, onSell, look, w, h }: Props & { shelf: Shelf; w: number; h: number }) {
   const sMax = 0.85;
-  const per = Math.max(1, Math.floor(w / Math.max(SLOT_MIN, 230 * sMax)));
+  const decW = (look.decor.get(shelf.id) ?? 'decor.none') !== 'decor.none' ? DECOR_W + 8 : 0;
+  const per = Math.max(1, Math.floor((w - decW) / Math.max(SLOT_MIN, 230 * sMax)));
   const rows: GoalView[][] = [];
   for (let i = 0; i < shelf.goals.length; i += per) rows.push(shelf.goals.slice(i, i + per));
   const bedH = shelf.bushes.length ? 120 : 0;
@@ -195,13 +223,14 @@ function One({ shelf, onGoal, onPlant, onSell, w, h }: Props & { shelf: Shelf; w
   const bushPer = Math.max(1, Math.floor((w - 24) / BUSH_W));
   const nb = Math.min(shelf.bushes.length, bushPer);
   return (
-    <svg width={w} height={total} className="block">
+    <svg width={w} height={total} className="relative block">
       {rows.map((goals, i) => {
         const top = i * rowH;
         const shelfY = top + rowH - PLANK - 4;
         return (
           <g key={i}>
-            <Pots goals={goals} shelfY={shelfY} top={top} slot={w / per} s={s} color={shelf.pot} onGoal={onGoal} />
+            <Pots goals={goals} shelfY={shelfY} top={top} slot={(w - decW) / per} s={s} pot={look.pots.get(shelf.id) ?? { color: shelf.pot, style: 'clay' }} plate={look.plate} onGoal={onGoal} />
+            {i === rows.length - 1 && <Decor id={look.decor.get(shelf.id) ?? 'decor.none'} x={w - DECOR_W / 2 - 8} y={shelfY} k={1} />}
             <Plank y={shelfY} w={w} label={i === 0 ? shelf.name : undefined} sub={i === 0 ? subOf(shelf) : undefined} />
           </g>
         );

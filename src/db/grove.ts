@@ -86,6 +86,7 @@ export interface Task {
   repeat_gap: number | null;
   aim_id: string | null;
   deleted: number;
+  updated_at: string;
 }
 
 export interface Slice {
@@ -132,6 +133,20 @@ export interface Application {
   deleted: number;
 }
 
+export interface Purchase {
+  id: string;
+  item: string;
+  price: number;
+  day: string;
+  deleted: number;
+}
+
+export interface Look {
+  id: string;
+  value: string;
+  deleted: number;
+}
+
 export interface Sale {
   id: string;
   sphere_id: string;
@@ -163,6 +178,8 @@ export interface Grove {
   notes(): Promise<Note[]>;
   /** удалённые записи за `days` дней — корзина Входящих */
   trashNotes(days: number): Promise<Note[]>;
+  /** Удалённые цели за последние days дней (их задачи не удаляются — вернуть можно целиком). */
+  trashTasks(days: number): Promise<Task[]>;
   rules(): Promise<Rule[]>;
   checks(): Promise<Check[]>;
   tasks(): Promise<Task[]>;
@@ -172,6 +189,8 @@ export interface Grove {
   applications(): Promise<Application[]>;
   sales(): Promise<Sale[]>;
   feedings(): Promise<Feeding[]>;
+  purchases(): Promise<Purchase[]>;
+  looks(): Promise<Look[]>;
   slices(): Promise<Slice[]>;
   intentions(): Promise<Intention[]>;
   /** Создать или обновить запись с известным id (отметка за день). */
@@ -279,6 +298,10 @@ export async function openGrove(db: Db, clock: () => number = Date.now): Promise
       const from = String(Date.now() - days * 86_400_000).padStart(15, '0');
       return db.select<Note>(`SELECT * FROM notes WHERE deleted = 1 AND updated_at >= ? ORDER BY updated_at DESC`, [from]);
     },
+    trashTasks(days) {
+      const from = String(Date.now() - days * 86_400_000).padStart(15, '0');
+      return db.select<Task>(`SELECT * FROM tasks WHERE deleted = 1 AND updated_at >= ? ORDER BY updated_at DESC`, [from]);
+    },
     rules() {
       return db.select<Rule>(`SELECT * FROM rules WHERE deleted = 0 ORDER BY created_at`);
     },
@@ -305,6 +328,12 @@ export async function openGrove(db: Db, clock: () => number = Date.now): Promise
     },
     feedings() {
       return db.select<Feeding>(`SELECT * FROM feedings WHERE deleted = 0 ORDER BY day`);
+    },
+    purchases() {
+      return db.select<Purchase>(`SELECT * FROM purchases WHERE deleted = 0 ORDER BY day`);
+    },
+    looks() {
+      return db.select<Look>(`SELECT * FROM looks WHERE deleted = 0`);
     },
     checks() {
       return db.select<Check>(`SELECT * FROM checks WHERE deleted = 0 ORDER BY day`);
