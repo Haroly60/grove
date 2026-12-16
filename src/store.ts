@@ -16,7 +16,7 @@ import { budgetCapacity, readBudget, rhythmDaily, type DayBudget } from './core/
 import { parseChecklist } from './core/checklist.ts';
 import { ru } from './i18n/ru.ts';
 
-export type Page = 'tree' | 'tasks' | 'problem' | 'inbox' | 'stats' | 'settings' | 'help';
+export type Page = 'tree' | 'garden' | 'tasks' | 'problem' | 'inbox' | 'stats' | 'settings' | 'help';
 
 export type Dialog =
   | { kind: 'rule'; id?: string; sphereId?: string; noteId?: string }

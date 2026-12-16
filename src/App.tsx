@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { ru } from './i18n/ru.ts';
 import { InboxPage } from './pages/InboxPage.tsx';
+import { GardenPage } from './pages/GardenPage.tsx';
 import { SettingsPage } from './pages/SettingsPage.tsx';
 import { Stub } from './pages/Stub.tsx';
 import { TasksPage } from './pages/TasksPage.tsx';
@@ -31,6 +32,7 @@ export function App() {
   if (status === 'error') main = <Stub title={ru.app} text={ru.errors.db(error)} />;
   else if (status === 'loading') main = <main />;
   else if (page === 'tree') main = <TreePage />;
+  else if (page === 'garden') main = <GardenPage />;
   else if (page === 'inbox') main = <InboxPage />;
   else if (page === 'tasks') main = <TasksPage />;
   else if (page === 'problem') main = <ProblemsPage />;

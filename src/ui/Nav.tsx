@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Apple, ChartColumn, CircleHelp, Inbox, Lightbulb, Settings, TreeDeciduous, type LucideIcon } from 'lucide-react';
+import { Apple, ChartColumn, CircleHelp, Inbox, Lightbulb, Settings, TreeDeciduous, Trees, type LucideIcon } from 'lucide-react';
 import { sphereStates } from '../core/garden.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp, type Page } from '../store.ts';
@@ -7,6 +7,7 @@ import { useToday } from './useToday.ts';
 
 const ITEMS: [Page, LucideIcon, string][] = [
   ['tree', TreeDeciduous, ru.nav.tree],
+  ['garden', Trees, ru.nav.garden],
   ['tasks', Apple, ru.nav.tasks],
   ['problem', Lightbulb, ru.nav.problem],
   ['inbox', Inbox, ru.nav.inbox],
