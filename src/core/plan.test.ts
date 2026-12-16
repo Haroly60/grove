@@ -203,3 +203,14 @@ it('свой срок задачи: эссе к 15.12 встаёт раньше,
   us[0].due = '2026-12-16';
   expect(plan([u], us, CAP, MON).at.get('u-0')).toBe('2026-12-16');
 });
+
+describe('что прошло', () => {
+  it('личный срок ≠ дедлайн', async () => {
+    const { overdueText } = await import('./plan.ts');
+    const t = (deadline: string | null, personal_due: string | null) => ({ id: 't', title: 't', sphere_id: 's', estimate_min: null, deadline, personal_due, important: 0, created_at: 0 });
+    expect(overdueText(t('2026-12-31', '2026-12-15'), '2026-12-15', '2026-12-17')).toBe('личный срок прошёл, дедлайн 31.12');
+    expect(overdueText(t('2026-12-16', '2026-12-14'), '2026-12-14', '2026-12-17')).toBe('дедлайн прошёл');
+    expect(overdueText(t(null, '2026-12-15'), '2026-12-15', '2026-12-17')).toBe('срок прошёл');
+    expect(overdueText(t('2026-12-31', '2026-12-28'), '2026-12-10', '2026-12-17')).toBe('срок задачи прошёл, дедлайн 31.12');
+  });
+});

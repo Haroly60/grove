@@ -13,7 +13,7 @@ import { REVIEW_DEFAULT_DAY } from './core/review.ts';
 import type { ExportDoc } from './core/transfer.ts';
 import { DEFAULT_REMINDERS, type ReminderSettings } from './core/reminders.ts';
 import { isTauri } from './db/tauri.ts';
-import { budgetCapacity, readBudget, rhythmDaily, type DayBudget } from './core/budget.ts';
+import { budgetCapacity, manualCapacity, readBudget, rhythmDaily, type DayBudget } from './core/budget.ts';
 import { parseChecklist } from './core/checklist.ts';
 import { ru } from './i18n/ru.ts';
 
@@ -347,7 +347,7 @@ export const useApp = create<AppState>((set, get) => {
         todayPlan: tp ? JSON.parse(tp) : null,
         todayCarry: tc ? JSON.parse(tc) : null,
         budget,
-        cap: budget ? budgetCapacity(budget, bedtime ?? '23:30', rhythmDaily(rules)) : manual,
+        cap: budget ? budgetCapacity(budget, bedtime ?? '23:30', rhythmDaily(rules)) : manualCapacity(manual, rhythmDaily(rules)),
         problems,
         options,
         applications,
@@ -933,7 +933,7 @@ export const useApp = create<AppState>((set, get) => {
 
     async setBudget(b) {
       // Сразу в состоянии: поля «Моего дня» сохраняются по уходу из поля одно за другим — иначе следующее затрёт предыдущее.
-      set({ budget: b, cap: b ? budgetCapacity(b, get().bedtime, rhythmDaily(get().rules)) : get().capacity });
+      set({ budget: b, cap: b ? budgetCapacity(b, get().bedtime, rhythmDaily(get().rules)) : manualCapacity(get().capacity, rhythmDaily(get().rules)) });
       // Без reload: он прочитал бы базу до следующей записи и вернул старое значение.
       try {
         await get().grove?.setMeta('day_budget', b ? JSON.stringify(b) : '');

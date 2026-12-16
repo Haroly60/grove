@@ -7,6 +7,7 @@ import { resultText } from './RuleDialog.tsx';
 import { reviewDue } from '../core/review.ts';
 import { sliceMinutes, fmtMin } from '../core/plan.ts';
 import { suggestToday } from '../core/today.ts';
+import { rhythmDaily } from '../core/budget.ts';
 
 const fmtDayShort = (d: string) => `${d.slice(8)}.${d.slice(5, 7)}`;
 import { ru } from '../i18n/ru.ts';
@@ -193,6 +194,7 @@ export function TodayTasks({ today }: { today: string }) {
   );
   const fresh = useMemo(() => sug.items.map((i) => ({ id: i.sliceId, reason: i.reason, ...(i.restAfter ? { rest: i.restAfter } : {}) })), [sug]);
   const { setTodayPlan } = st;
+  const rhythms = rhythmDaily(st.rules);
   useEffect(() => {
     if (!tp && fresh.length) void setTodayPlan({ day: today, items: fresh, removed: [] });
   }, [tp, fresh, today, setTodayPlan]);
@@ -224,6 +226,7 @@ export function TodayTasks({ today }: { today: string }) {
   return (
     <section>
       <SectionHead title={ru.today.title} aside={ru.today.of(fmtMin(planned), fmtMin(sug.cap))} />
+      {rhythms > 0 && <p className="pb-1 text-sm text-faint">{ru.today.rhythms(fmtMin(rhythms))}</p>}
       {sug.short.slice(0, 2).map((x) => (
         <p key={x.taskId} className="flex gap-2.5 py-1.5 text-sm text-muted">
           <i className="mt-2 size-1.5 shrink-0 rounded-full bg-fruit" />

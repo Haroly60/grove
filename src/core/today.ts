@@ -1,7 +1,7 @@
 // «Сегодня» (SPEC §16.2, M15): что предложить на свободное время дня. Без ИИ — давление, чередование, причины.
 import { addDays } from './checks.ts';
 import { daysBetween } from './day.ts';
-import { capOf, fmtMin, sliceDue, sliceMinutes, type Capacity, type SliceLike, type TaskLike } from './plan.ts';
+import { capOf, fmtMin, overdueText, sliceDue, sliceMinutes, type Capacity, type SliceLike, type TaskLike } from './plan.ts';
 
 export type TodayKind = 'carry' | 'min' | 'overdue' | 'due' | 'free';
 
@@ -141,7 +141,7 @@ export function suggestToday(input: TodayInput): TodaySuggestion {
   const reasonOf = (g: Goal): { kind: TodayKind; reason: string } => {
     const b = bind(g);
     if (!b) return { kind: 'free', reason: 'без срока — есть свободное время' };
-    if (b.due < today) return { kind: 'overdue', reason: 'срок прошёл' };
+    if (b.due < today) return { kind: 'overdue', reason: overdueText(g.t, b.due, today) };
     const n = daysBetween(today, b.due);
     const when = n === 0 ? 'срок сегодня' : n === 1 ? 'срок завтра' : `срок ${b.due.slice(8)}.${b.due.slice(5, 7)}`;
     return { kind: 'due', reason: `${when}: осталось ${fmtMin(b.work)}, свободно ${fmtMin(b.free)}` };

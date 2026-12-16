@@ -387,6 +387,7 @@ export const ru = {
   today: {
     title: 'Сегодня',
     of: (a: string, b: string) => `${a} из ${b}`,
+    rhythms: (m: string) => `Привычки с ритмом — первыми: на них отложено ≈ ${m} в день.`,
     short: (t: string, lack: string, due: string) => `«${t}»: до ${due} не хватает ${lack}.`,
     change: 'Изменить',
     nothing: 'На сегодня всё распределено по другим дням.',
@@ -491,6 +492,8 @@ export const ru = {
     due: (d: string) => `к ${d}`,
     ext: (d: string) => `дедлайн ${d}`,
     overdue: 'срок прошёл',
+    personalPassed: 'личный срок прошёл',
+    deadlinePassed: 'дедлайн прошёл',
     done: (n: number) => `Сделанные · ${n}`,
     trash: (n: number) => `Удалённые · ${n}`,
     trashHint: 'Удалённые цели лежат здесь 30 дней — вместе с задачами.',

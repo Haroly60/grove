@@ -86,6 +86,13 @@ export function rhythmDaily(rules: { status: string; per_week?: number | null; r
   return Math.round(week / 7 / 5) * 5;
 }
 
+/** Ручная ёмкость минус привычки с ритмом (вариант 1 владельца: время привычек — раньше задач и в ручном режиме). */
+export function manualCapacity(manual: Capacity, rhythms: number): Capacity {
+  if (!rhythms) return manual;
+  const week = manual.map((m) => Math.max(0, m - rhythms));
+  return Object.assign(week, { ...(manual.days ? { days: Object.fromEntries(Object.entries(manual.days).map(([d, m]) => [d, Math.max(0, m - rhythms)])) } : {}), ...(manual.sphereMax ? { sphereMax: manual.sphereMax } : {}) });
+}
+
 /** Ёмкость для планировщика: по дням недели + даты с особым расписанием + потолки направлений. */
 export function budgetCapacity(b: DayBudget, bedtime: string, rhythms = 0): Capacity {
   const week = [0, 1, 2, 3, 4, 5, 6].map((wd) => budgetDay(b, bedtime, wd, undefined, rhythms).capacity);

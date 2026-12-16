@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { budgetCapacity, budgetDay, DEFAULT_BUDGET, readBudget } from './budget.ts';
 
 const b = { ...DEFAULT_BUDGET, wake: '07:30', meals: 120, fixed: [0, 360, 360, 360, 360, 360, 0], commute: 60, rest: 15, cap: [null, null, null, null, null, null, null] };
@@ -54,4 +54,14 @@ it('ритмы вычитаются из дня: спорт 3 раза по ча
   ];
   expect(rhythmDaily(rules)).toBe(25);
   expect(budgetDay(b, '23:30', 1, undefined, 25).fits).toBeLessThan(budgetDay(b, '23:30', 1).fits);
+});
+
+describe('ручной режим и ритмы', () => {
+  it('время привычек с ритмом вычитается и из ручной ёмкости', async () => {
+    const { manualCapacity, rhythmDaily } = await import('./budget.ts');
+    const r = rhythmDaily([{ status: 'habit', per_week: 7, rhythm_min: 30 }]);
+    expect(r).toBe(30);
+    expect([...manualCapacity([120, 120, 120, 120, 120, 120, 20], r)]).toEqual([90, 90, 90, 90, 90, 90, 0]);
+    expect(manualCapacity([120], 0)).toEqual([120]);
+  });
 });

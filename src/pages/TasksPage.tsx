@@ -47,7 +47,7 @@ export function TaskRow({ t, today, sphere = true }: { t: Task; today: string; s
       </span>
       {!finished && t.personal_due && (
         <span className="flex shrink-0 flex-col items-end gap-0.5">
-          <span className="rounded-full bg-fruit-soft px-2 py-0.5 text-xs font-medium text-fruit">{late ? ru.tasks.overdue : dueLabel(t.personal_due, today)}</span>
+          <span className="rounded-full bg-fruit-soft px-2 py-0.5 text-xs font-medium text-fruit">{late ? (t.deadline && t.deadline < today ? ru.tasks.deadlinePassed : t.deadline && t.deadline !== t.personal_due ? ru.tasks.personalPassed : ru.tasks.overdue) : dueLabel(t.personal_due, today)}</span>
           {t.deadline && t.deadline !== t.personal_due && <span className="text-xs text-faint">{ru.tasks.ext(shortDay(t.deadline))}</span>}
         </span>
       )}

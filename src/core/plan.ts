@@ -38,6 +38,19 @@ export function sliceDue(t: TaskLike, s: SliceLike): string | null {
   return s.due ?? t.personal_due;
 }
 
+const dm = (d: string) => `${d.slice(8)}.${d.slice(5, 7)}`;
+
+/**
+ * Что именно прошло (due < today): личный срок — не дедлайн, путать нельзя.
+ * due — срок, по которому просрочено (свой срок задачи или личный срок цели).
+ */
+export function overdueText(t: TaskLike, due: string, today: string): string {
+  if (t.deadline && t.deadline < today) return 'дедлайн прошёл';
+  const own = !!t.personal_due && due < t.personal_due; // свой срок задачи раньше личного срока цели
+  const what = own ? 'срок задачи прошёл' : t.deadline && t.deadline !== due ? 'личный срок прошёл' : 'срок прошёл';
+  return t.deadline && t.deadline !== due ? `${what}, дедлайн ${dm(t.deadline)}` : what;
+}
+
 /** Минуты по дням недели, 0 — воскресенье; `sphereMax` — потолок задач направления в день (бюджет дня, §16.1). */
 export type Capacity = number[] & { sphereMax?: Record<string, number>; days?: Record<string, number> };
 export const DEFAULT_CAPACITY: Capacity = [240, 120, 120, 120, 120, 120, 240];
