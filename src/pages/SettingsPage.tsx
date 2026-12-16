@@ -278,7 +278,7 @@ function CapacitySection() {
 }
 
 function Reminders() {
-  const { reminders, setReminders, bedtime, setBedtime } = useApp();
+  const { reminders, setReminders, bedtime, setBedtime, frame, setFrame } = useApp();
   const [auto, setAuto] = useState<boolean | null>(null);
   const grove = useApp((s) => s.grove);
   // null — не Tauri; по умолчанию как в lib.rs: Windows — в трей, остальные — выход
@@ -357,6 +357,18 @@ function Reminders() {
             </span>
           </div>
           <p className="text-sm text-muted">{ru.reminders.onCloseHint}</p>
+        </>
+      )}
+      {frame !== 'none' && (
+        <>
+          <div className="mt-4 flex min-h-14 items-center justify-between gap-4">
+            <span>{ru.frame.title}</span>
+            <span className="flex gap-2">
+              <Chip on={frame === 'custom'} onClick={() => void setFrame(true)}>{ru.frame.custom}</Chip>
+              <Chip on={frame === 'native'} onClick={() => void setFrame(false)}>{ru.frame.native}</Chip>
+            </span>
+          </div>
+          <p className="text-sm text-muted">{ru.frame.hint}</p>
         </>
       )}
     </section>

@@ -32,7 +32,7 @@ export function fmtDayInput(day: string): string {
  * Без года — ближайшая такая дата не раньше today. Нет такой даты — null.
  */
 export function parseDayInput(text: string, today: string): string | null {
-  const m = text.trim().match(/^(\d{1,2})[./\-\s](\d{1,2})(?:[./\-\s](\d{2}|\d{4}))?$/);
+  const m = text.trim().match(/^(\d{1,2})[./\-\s](\d{1,2})(?:[./\-\s](\d{2}|\d{4})?)?$/);
   if (!m) return null;
   const d = Number(m[1]);
   const mo = Number(m[2]);
@@ -46,4 +46,35 @@ export function parseDayInput(text: string, today: string): string | null {
   };
   if (!m[3] && key(y) < today) y += 1;
   return valid(y) ? key(y) : null;
+}
+
+/**
+ * Маска даты при наборе: точки ставятся сами («2812» → «28.12», «28» → «28.»).
+ * Свои разделители (/, -, пробел, запятая) становятся точкой, двойные — одной.
+ * Вызывать, только когда символы добавляются в конец (стирание не трогаем).
+ */
+export function typeDate(next: string): string {
+  const s = next.replace(/[/\-\s,]/g, '.').replace(/[^\d.]/g, '').replace(/\.{2,}/g, '.').replace(/^\./, '');
+  const max = [2, 2, 4];
+  const groups: string[] = [];
+  for (const part of s.split('.')) {
+    let p = part;
+    // лишние цифры в дне/месяце переходят в следующую часть
+    while (groups.length < 3) {
+      const cap = max[groups.length];
+      if (p.length <= cap || groups.length === 2) {
+        groups.push(p.slice(0, cap));
+        break;
+      }
+      groups.push(p.slice(0, cap));
+      p = p.slice(cap);
+    }
+  }
+  const last = groups.length - 1;
+  let out = groups.join('.');
+  // Автоточка: день или месяц набран целиком.
+  if (last < 2 && groups[last].length === 2) out += '.';
+  // Точку поставили руками после дня/месяца из одной цифры — оставить.
+  else if (last < 2 && s.endsWith('.') && groups[last] !== '') out += '.';
+  return out.replace(/\.{2,}/g, '.');
 }

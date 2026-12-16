@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
-import { Check } from 'lucide-react';
-import { fmtDayInput, parseDayInput } from '../core/day.ts';
+import { Check, ChevronDown, ChevronUp } from 'lucide-react';
+import { fmtDayInput, parseDayInput, typeDate } from '../core/day.ts';
+import { parseDuration, stepDuration } from '../core/duration.ts';
+import { fmtMin } from '../core/plan.ts';
 import type { Status } from '../core/rules.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp } from '../store.ts';
@@ -97,8 +99,11 @@ export function DateField({ value, onChange, today, min, max, hint }: { value: s
         placeholder={ru.dateField.placeholder}
         value={text}
         onChange={(e) => {
-          setText(e.target.value);
-          const v = check(e.target.value);
+          // Точки ставятся сами, когда набирают в конец; стирание и правку в середине не трогаем.
+          const raw = e.target.value;
+          const t = raw.length > text.length && e.target.selectionStart === raw.length ? typeDate(raw) : raw;
+          setText(t);
+          const v = check(t);
           if (v !== false) {
             setBad(null);
             if (v !== value) onChange(v);
@@ -111,6 +116,61 @@ export function DateField({ value, onChange, today, min, max, hint }: { value: s
       />
       <span className={`mt-1.5 block text-sm ${bad ? 'text-danger' : 'text-faint'}`}>{bad ?? hint}</span>
     </>
+  );
+}
+
+/**
+ * Время задачи: показывается «1 ч 30 мин», набирается как угодно («90», «1:30», «1,5», «2ч»),
+ * стрелки (кнопки и ↑/↓) — шаг 5 мин до часа, 15 мин до 4 ч, дальше 30.
+ */
+export function TimeField({ value, onChange, label, placeholder, className = '', small }: { value: number | null; onChange: (v: number | null) => void; label: string; placeholder?: string; className?: string; small?: boolean }) {
+  // null — поле не редактируют: показываем значение красиво
+  const [text, setText] = useState<string | null>(null);
+  const [bad, setBad] = useState(false);
+  const shown = text ?? (value != null ? fmtMin(value) : '');
+  const bump = (dir: 1 | -1) => {
+    onChange(stepDuration(value, dir));
+    setText(null);
+    setBad(false);
+  };
+  const arrow = 'flex w-6 flex-1 items-center justify-center text-faint hover:text-fg';
+  return (
+    <div className={`relative shrink-0 ${className}`}>
+      <input
+        className={`${inputCls} ${small ? '!h-9' : ''} pr-8 text-right tabular-nums ${bad ? '!border-danger' : ''}`}
+        value={shown}
+        placeholder={placeholder}
+        aria-label={label}
+        title={ru.time.hint}
+        onChange={(e) => {
+          setText(e.target.value);
+          const v = parseDuration(e.target.value);
+          if (v !== false) {
+            setBad(false);
+            if (v !== value) onChange(v);
+          }
+        }}
+        onBlur={() => {
+          const v = parseDuration(text ?? '');
+          if (text != null && v === false) setBad(true);
+          else setText(null);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            bump(e.key === 'ArrowUp' ? 1 : -1);
+          }
+        }}
+      />
+      <div className="absolute inset-y-1 right-1 flex flex-col">
+        <button type="button" tabIndex={-1} className={arrow} aria-label={ru.time.more} onClick={() => bump(1)}>
+          <ChevronUp size={14} strokeWidth={1.5} />
+        </button>
+        <button type="button" tabIndex={-1} className={arrow} aria-label={ru.time.less} onClick={() => bump(-1)}>
+          <ChevronDown size={14} strokeWidth={1.5} />
+        </button>
+      </div>
+    </div>
   );
 }
 

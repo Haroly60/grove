@@ -142,6 +142,13 @@ pub fn run() {
             std::fs::create_dir_all(&dir)?;
             let conn = db::open(&dir.join("grove.db"))?;
             let hotkey = db::meta(&conn, "hotkey").unwrap_or_else(|| DEFAULT_HOTKEY.to_string());
+            // Windows: своя полоса окна (TitleBar.tsx) вместо системной, пока в Настройках не выбрана «Системная».
+            #[cfg(windows)]
+            if db::meta(&conn, "titlebar").as_deref() != Some("native") {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.set_decorations(false);
+                }
+            }
             app.manage(db::Store(Mutex::new(conn)));
 
             WebviewWindowBuilder::new(app, "capture", WebviewUrl::App("capture.html".into()))

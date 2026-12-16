@@ -45,7 +45,12 @@ interface AppState {
   grove: Grove | null;
   spheres: Sphere[];
   rules: Rule[];
+  /** Рамка окна: своя полоса с кнопками (Windows, по умолчанию), системная или не бывает (Linux, браузер). */
+  frame: 'none' | 'custom' | 'native';
+  setFrame(custom: boolean): Promise<void>;
   notes: Note[];
+  /** корзина Входящих: удалённые записи за TRASH_DAYS дней */
+  trash: Note[];
   checks: Check[];
   intentions: Intention[];
   tasks: Task[];
@@ -89,6 +94,7 @@ interface AppState {
   addNote(text: string): Promise<boolean>;
   setNoteKind(id: string, kind: Note['kind']): Promise<void>;
   deleteNote(id: string): Promise<void>;
+  restoreNote(id: string): Promise<void>;
 
   addSphere(name: string): Promise<string | null>;
   renameSphere(id: string, name: string): Promise<void>;
@@ -151,6 +157,9 @@ export interface TaskDraft {
 let toastSeq = 0;
 let syncing = false;
 let loading = false;
+/** Сколько дней удалённая запись лежит в корзине Входящих. */
+export const TRASH_DAYS = 30;
+
 const today = () => dayKey(new Date());
 
 export const useApp = create<AppState>((set, get) => {
@@ -187,7 +196,9 @@ export const useApp = create<AppState>((set, get) => {
     grove: null,
     spheres: [],
     rules: [],
+    frame: 'none',
     notes: [],
+    trash: [],
     checks: [],
     intentions: [],
     tasks: [],
@@ -234,7 +245,11 @@ export const useApp = create<AppState>((set, get) => {
         if (isTauri()) {
           const { listen } = await import('@tauri-apps/api/event');
           await listen('grove:changed', () => void get().reload());
-        }
+          const { invoke } = await import('@tauri-apps/api/core');
+          const p = await invoke<{ os: string }>('platform');
+          // Рамку снимает lib.rs при старте; здесь только рисуем свою полосу (Windows).
+          if (p.os === 'windows') set({ frame: (await grove.getMeta('titlebar')) === 'native' ? 'native' : 'custom' });
+        } else if (new URLSearchParams(location.search).get('frame') === 'custom') set({ frame: 'custom' }); // снимки
       } catch (e) {
         set({ status: 'error', error: e instanceof Error ? e.message : String(e) });
       }
@@ -255,7 +270,7 @@ export const useApp = create<AppState>((set, get) => {
         g.getMeta('reminders'),
       ]);
       const [df, tasks, slices, capacity] = await Promise.all([g.getMeta('day_focus'), g.tasks(), g.slices(), g.getMeta('capacity')]);
-      const [sales, feedings] = await Promise.all([g.sales(), g.feedings()]);
+      const [sales, feedings, trash] = await Promise.all([g.sales(), g.feedings(), g.trashNotes(TRASH_DAYS)]);
       const [problems, options, applications, bedtime, later, markedNew, reviewDay, reviewDone, syncDir, syncLast] = await Promise.all([g.problems(), g.options(), g.applications(), g.getMeta('bedtime'), g.getMeta('problem_later'), g.getMeta('marked_new'), g.getMeta('review_day'), g.getMeta('review_done'), g.getMeta('sync_dir'), g.getMeta('sync_last')]);
       const live = new Set(spheres.map((s) => s.id));
       const liveTasks = tasks.filter((t) => live.has(t.sphere_id));
@@ -280,6 +295,7 @@ export const useApp = create<AppState>((set, get) => {
         // Правила удалённого направления скрыты, но не стёрты: «Отменить» вернёт их вместе с веткой.
         rules: rules.filter((r) => live.has(r.sphere_id)),
         notes,
+        trash,
         checks,
         intentions,
         skips: skips ? JSON.parse(skips) : {},
@@ -311,6 +327,18 @@ export const useApp = create<AppState>((set, get) => {
     async deleteNote(id) {
       const ok = await run((g) => g.remove('notes', id));
       if (ok) get().say(ru.inbox.deleted, () => get().grove!.change('notes', id, { deleted: 0 }).then(get().reload));
+    },
+
+    async setFrame(custom) {
+      const { getCurrentWindow } = await import('@tauri-apps/api/window');
+      await getCurrentWindow().setDecorations(!custom);
+      await get().grove?.setMeta('titlebar', custom ? 'custom' : 'native');
+      set({ frame: custom ? 'custom' : 'native' });
+    },
+
+    async restoreNote(id) {
+      const ok = await run((g) => g.change('notes', id, { deleted: 0 }));
+      if (ok) get().say(ru.inbox.restored);
     },
 
     async addSphere(name) {

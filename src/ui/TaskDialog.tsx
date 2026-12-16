@@ -1,6 +1,6 @@
 // Дело: название, направление, шаги-дольки, оценка, дедлайн и личный дедлайн (SPEC §6).
-import { useMemo, useState } from 'react';
-import { X } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { Plus, X } from 'lucide-react';
 import { daysBetween } from '../core/day.ts';
 import {
   defaultPersonalDue,
@@ -20,13 +20,15 @@ import { feedCost, lushOf } from '../core/economy.ts';
 import { useEco } from './useEco.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp, type TaskDraft } from '../store.ts';
-import { Act, CheckDot, Chip, DateField, inputCls, Modal, Primary, Quiet } from './kit.tsx';
+import { Act, CheckDot, Chip, DateField, inputCls, Modal, Primary, Quiet, TimeField } from './kit.tsx';
 import { useToday } from './useToday.ts';
 
 const PRESETS = [15, 30, 60, 120, 240];
 const DRAFT = '__draft__';
 
 const numOrNull = (v: string) => (v.trim() === '' ? null : Math.max(0, Math.round(Number(v))) || null);
+/** Enter в поле ввода (не на кнопке) — свой обработчик вместо отправки всей формы. */
+const enterIn = (e: React.KeyboardEvent) => e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT';
 
 /** Взрослое дерево выбранного вида — чтобы выбор был не по названию. */
 function SpeciesPreview({ id, lush }: { id: string; lush: number }) {
@@ -61,6 +63,9 @@ export function TaskDialog({ id, sphereId }: { id?: string; sphereId?: string })
   const [busy, setBusy] = useState(false);
   // «Повторить N раз» (§15.1): N одинаковых задач и «не чаще раза в N дней».
   const [rep, setRep] = useState<{ title: string; n: number; min: number | null; gap: number } | null>(null);
+  // Строка «Новая задача»: Enter, кнопка или уход из строки (клик в любое место) — задача в списке.
+  const [nw, setNw] = useState<{ title: string; min: number | null }>({ title: '', min: null });
+  const newRef = useRef<HTMLInputElement>(null);
   const [month] = useState(() => new Date(task?.created_at ?? Date.now()).getMonth() + 1);
   const grown = useMemo(() => grownSpecies(st.tasks, st.slices), [st.tasks, st.slices]);
   const kinds = plantable(month, grown, d.species);
@@ -108,10 +113,27 @@ export function TaskDialog({ id, sphereId }: { id?: string; sphereId?: string })
     set(p);
   }
 
+  const repSteps = (r: NonNullable<typeof rep>) => Array.from({ length: r.n }, (_, i) => ({ title: `${r.title.trim()} ${i + 1}`, estimate_min: r.min }));
+  function commitNew() {
+    if (!nw.title.trim()) return;
+    setD((x) => (x.steps.length >= MAX_SLICES ? x : { ...x, steps: [...x.steps, { title: nw.title.trim(), estimate_min: nw.min }] }));
+    setNw({ title: '', min: null });
+  }
+  function commitRep() {
+    if (!rep || !rep.title.trim() || rep.n < 1) return;
+    setD((x) => ({ ...x, steps: [...x.steps.filter((s) => s.title.trim() || s.id), ...repSteps(rep)], repeat_gap: rep.gap }));
+    setRep(null);
+  }
+
   async function submit() {
     if (missing) return;
     setBusy(true);
-    const ok = await st.saveTask(d, id);
+    // Набранное, но ещё не добавленное, — тоже в цель (нажали «Добавить» сразу после ввода).
+    let draft = d;
+    if (nw.title.trim()) draft = { ...draft, steps: [...draft.steps, { title: nw.title.trim(), estimate_min: nw.min }] };
+    if (rep && rep.title.trim() && rep.n > 0) draft = { ...draft, steps: [...draft.steps, ...repSteps(rep)], repeat_gap: rep.gap };
+    draft = { ...draft, steps: draft.steps.slice(0, MAX_SLICES) };
+    const ok = await st.saveTask(draft, id);
     setBusy(false);
     if (ok) close();
   }
@@ -174,39 +196,63 @@ export function TaskDialog({ id, sphereId }: { id?: string; sphereId?: string })
           {d.steps.map((s, i) => {
             const done = doneOf(s.id);
             return (
-              <div key={s.id ?? `n${i}`} className="mb-2 flex items-center gap-2">
+              <div
+                key={s.id ?? `n${i}`}
+                className="mb-2 flex items-center gap-2"
+                onKeyDown={(e) => {
+                  if (!enterIn(e)) return;
+                  e.preventDefault();
+                  newRef.current?.focus();
+                }}
+              >
                 {task && s.id ? (
                   <CheckDot on={!!done} label={s.title} onToggle={() => void st.toggleSlice(s.id!, done ? null : today)} />
                 ) : (
                   <span className="w-6 shrink-0 text-center text-sm text-faint">{i + 1}</span>
                 )}
                 <input
-                  autoFocus={!s.title && !s.id}
                   className={`${inputCls} !w-auto min-w-0 flex-1 ${done ? 'text-faint line-through' : ''}`}
                   value={s.title}
                   placeholder={ru.tasks.stepPlaceholder(i + 1)}
                   onChange={(e) => step(i, { title: e.target.value })}
                 />
-                <input
-                  className={`${inputCls} !w-[72px] shrink-0 text-right`}
-                  inputMode="numeric"
-                  value={s.estimate_min ?? ''}
-                  placeholder={ru.tasks.min}
-                  aria-label={ru.tasks.min}
-                  onChange={(e) => step(i, { estimate_min: numOrNull(e.target.value) })}
-                />
+                <TimeField className="w-[124px]" value={s.estimate_min} placeholder={ru.tasks.min} label={ru.tasks.estimate} onChange={(v) => step(i, { estimate_min: v })} />
                 <Quiet className="h-8 px-1.5" aria-label={ru.inbox.delete} onClick={() => set({ steps: d.steps.filter((_, k) => k !== i) })}>
                   <X size={16} strokeWidth={1.5} />
                 </Quiet>
               </div>
             );
           })}
+          {d.steps.length < MAX_SLICES && !rep && (
+            <div
+              className="mb-2 flex items-center gap-2"
+              onKeyDown={(e) => {
+                if (!enterIn(e)) return;
+                e.preventDefault();
+                commitNew();
+                newRef.current?.focus();
+              }}
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) commitNew();
+              }}
+            >
+              <span className="w-6 shrink-0 text-center text-sm text-faint">{d.steps.length + 1}</span>
+              <input
+                ref={newRef}
+                autoFocus={!!task && !d.steps.length}
+                className={`${inputCls} !w-auto min-w-0 flex-1`}
+                value={nw.title}
+                placeholder={d.steps.length ? ru.tasks.newStep : ru.tasks.firstStep}
+                aria-label={ru.tasks.addStep}
+                onChange={(e) => setNw({ ...nw, title: e.target.value })}
+              />
+              <TimeField className="w-[124px]" value={nw.min} placeholder={ru.tasks.min} label={ru.tasks.estimate} onChange={(v) => setNw((x) => ({ ...x, min: v }))} />
+              <Quiet className="h-8 px-1.5" aria-label={ru.tasks.addStep} title={ru.tasks.addStep} disabled={!nw.title.trim()} onClick={commitNew}>
+                <Plus size={16} strokeWidth={1.5} />
+              </Quiet>
+            </div>
+          )}
           <div className="flex gap-5">
-            {d.steps.length < MAX_SLICES && (
-              <Act className="text-sm" onClick={() => set({ steps: [...d.steps, { title: '', estimate_min: null }] })}>
-                {ru.tasks.addStep}
-              </Act>
-            )}
             {!rep && d.steps.length < MAX_SLICES && (
               <Act className="text-sm" onClick={() => setRep({ title: '', n: 10, min: null, gap: d.repeat_gap ?? 1 })}>
                 {ru.tasks.repeat}
@@ -214,7 +260,17 @@ export function TaskDialog({ id, sphereId }: { id?: string; sphereId?: string })
             )}
           </div>
           {rep && (
-            <div className="mt-3 flex flex-col gap-3 border-l border-line pl-4">
+            <div
+              className="mt-3 flex flex-col gap-3 border-l border-line pl-4"
+              onKeyDown={(e) => {
+                if (!enterIn(e)) return;
+                e.preventDefault();
+                commitRep();
+              }}
+              onBlur={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) commitRep();
+              }}
+            >
               <div className="flex items-center gap-2">
                 <input
                   autoFocus
@@ -231,14 +287,7 @@ export function TaskDialog({ id, sphereId }: { id?: string; sphereId?: string })
                   value={rep.n || ''}
                   onChange={(e) => setRep({ ...rep, n: Math.min(MAX_SLICES - d.steps.length, numOrNull(e.target.value) ?? 0) })}
                 />
-                <input
-                  className={`${inputCls} !w-[72px] text-right`}
-                  inputMode="numeric"
-                  placeholder={ru.tasks.min}
-                  aria-label={ru.tasks.min}
-                  value={rep.min ?? ''}
-                  onChange={(e) => setRep({ ...rep, min: numOrNull(e.target.value) })}
-                />
+                <TimeField className="w-[124px]" value={rep.min} placeholder={ru.tasks.min} label={ru.tasks.estimate} onChange={(v) => setRep({ ...rep, min: v })} />
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="mr-1 text-sm text-muted">{ru.tasks.gap}</span>
@@ -249,16 +298,7 @@ export function TaskDialog({ id, sphereId }: { id?: string; sphereId?: string })
                 ))}
               </div>
               <div className="flex gap-4">
-                <Act
-                  className="text-sm"
-                  disabled={!rep.title.trim() || rep.n < 1}
-                  onClick={() => {
-                    const base = rep.title.trim();
-                    const add = Array.from({ length: rep.n }, (_, i) => ({ title: `${base} ${i + 1}`, estimate_min: rep.min }));
-                    set({ steps: [...d.steps.filter((x) => x.title.trim() || x.id), ...add], repeat_gap: rep.gap });
-                    setRep(null);
-                  }}
-                >
+                <Act className="text-sm" disabled={!rep.title.trim() || rep.n < 1} onClick={commitRep}>
                   {ru.tasks.repeatAdd(rep.n)}
                 </Act>
                 <Quiet className="h-auto px-0 text-sm" onClick={() => setRep(null)}>
@@ -326,21 +366,14 @@ export function TaskDialog({ id, sphereId }: { id?: string; sphereId?: string })
                   {fmtMin(m)}
                 </Chip>
               ))}
-              <input
-                className={`${inputCls} !h-9 !w-[88px]`}
-                inputMode="numeric"
-                placeholder={ru.tasks.min}
-                aria-label={ru.tasks.estimate}
-                value={d.estimate_min != null && !PRESETS.includes(d.estimate_min) ? d.estimate_min : ''}
-                onChange={(e) => set({ estimate_min: numOrNull(e.target.value) })}
-              />
+              <TimeField small className="w-[124px]" value={d.estimate_min} placeholder={ru.time.own} label={ru.tasks.estimate} onChange={(v) => set({ estimate_min: v })} />
             </div>
             {(total ?? 0) > SPLIT_HINT_MIN && (
               <p className="mt-3 flex gap-2.5 text-sm text-muted">
                 <i className="mt-2 size-1.5 shrink-0 rounded-full bg-accent" />
                 <span>
                   {ru.tasks.split}{' '}
-                  <Act onClick={() => set({ steps: [{ title: '', estimate_min: null }, { title: '', estimate_min: null }] })}>{ru.tasks.splitAct}</Act>
+                  <Act onClick={() => newRef.current?.focus()}>{ru.tasks.splitAct}</Act>
                 </span>
               </p>
             )}

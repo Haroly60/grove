@@ -19,6 +19,7 @@ export interface Note {
   text: string;
   kind: 'inbox' | 'self' | 'idea';
   created_at: number;
+  updated_at: string;
   deleted: number;
 }
 
@@ -142,6 +143,8 @@ export interface Grove {
   apply(items: Item[]): Promise<void>;
   spheres(): Promise<Sphere[]>;
   notes(): Promise<Note[]>;
+  /** удалённые записи за `days` дней — корзина Входящих */
+  trashNotes(days: number): Promise<Note[]>;
   rules(): Promise<Rule[]>;
   checks(): Promise<Check[]>;
   tasks(): Promise<Task[]>;
@@ -251,6 +254,11 @@ export async function openGrove(db: Db, clock: () => number = Date.now): Promise
     },
     notes() {
       return db.select<Note>(`SELECT * FROM notes WHERE deleted = 0 ORDER BY created_at DESC`);
+    },
+    trashNotes(days) {
+      // HLC начинается со стены в мс (15 цифр) — строки сравниваются как время.
+      const from = String(Date.now() - days * 86_400_000).padStart(15, '0');
+      return db.select<Note>(`SELECT * FROM notes WHERE deleted = 1 AND updated_at >= ? ORDER BY updated_at DESC`, [from]);
     },
     rules() {
       return db.select<Rule>(`SELECT * FROM rules WHERE deleted = 0 ORDER BY created_at`);
