@@ -1,7 +1,8 @@
 // Недельный обзор (§3.5): ветки за неделю, частые причины, закончившиеся эксперименты, повторы, вопрос недели.
 import { useMemo } from 'react';
 import { REASON_TEXT } from '../core/checks.ts';
-import { weekReview } from '../core/review.ts';
+import { aimWeek, weekReview } from '../core/review.ts';
+import { fmtMin } from '../core/plan.ts';
 import { saleOffer } from '../core/economy.ts';
 import { useEco } from './useEco.ts';
 import { dayKey } from '../core/day.ts';
@@ -32,7 +33,8 @@ export function ReviewDialog({ day }: { day: string }) {
   const offer = saleOffer(eco, st.spheres.map((s) => s.id));
   const nameOf = (id: string) => st.spheres.find((s) => s.id === id)?.name ?? '';
   const noteById = new Map(st.notes.map((n) => [n.id, n]));
-  const quiet = !offer.fruits && !data.branches.length && !data.reasons.length && !data.ended.length && !data.repeats.length;
+  const aimLines = aimWeek(st.aims, st.tasks, st.slices, data.from, data.to);
+  const quiet = !aimLines.length && !offer.fruits && !data.branches.length && !data.reasons.length && !data.ended.length && !data.repeats.length;
   const same = data.from.slice(0, 7) === data.to.slice(0, 7);
 
   const done = async () => {
@@ -55,6 +57,15 @@ export function ReviewDialog({ day }: { day: string }) {
     >
       <div className="flex flex-col gap-7">
         {quiet && <p className="text-muted">{ru.review.quiet}</p>}
+
+        {aimLines.length > 0 && (
+          <section>
+            <SectionHead title={ru.aims.title} />
+            {aimLines.map((a) => (
+              <p key={a.id}>{ru.aims.week(a.title, fmtMin(a.min), a.n)}</p>
+            ))}
+          </section>
+        )}
 
         {offer.fruits > 0 && (
           <section>

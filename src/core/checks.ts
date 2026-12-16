@@ -34,6 +34,8 @@ export function dueRules<R extends RuleLike>(rules: R[], checks: CheckLike[], da
   return rules.filter((r) => {
     if (r.status === 'experiment') return !r.exp_start || r.exp_start <= day;
     if (r.status !== 'habit') return false;
+    // Ритм (§16.3) спрашивается каждый день: «было сегодня?» — иначе неделю не посчитать.
+    if (r.per_week) return true;
     const last = checks.filter((c) => c.target_id === r.id && c.day < day).map((c) => c.day).sort().at(-1);
     const sameDay = checks.some((c) => c.target_id === r.id && c.day === day);
     return sameDay || !last || daysBetween(last, day) >= HABIT_RECHECK_DAYS;
@@ -245,4 +247,12 @@ export function experimentResult(rule: RuleLike, checks: CheckLike[], today: str
     kept: mine.reduce((a, c) => a + score(c.answer), 0),
     reasons: [...m.entries()].sort((a, b) => b[1] - a[1]).map(([reason, n]) => ({ reason, n })),
   };
+}
+
+/** Ритм (§16.3): сколько раз было на неделе дня (Пн–Вс) — «да» и «частично». */
+export function rhythmWeek(ruleId: string, checks: CheckLike[], day: string): number {
+  const [y, m, d] = day.split('-').map(Number);
+  const wd = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7;
+  const from = addDays(day, -wd), to = addDays(from, 6);
+  return checks.filter((c) => c.target_id === ruleId && c.day >= from && c.day <= to && (c.answer === 'yes' || c.answer === 'partial')).length;
 }

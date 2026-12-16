@@ -181,6 +181,26 @@ export const MIGRATIONS: { version: number; sql: string[] }[] = [
       )`,
     ],
   },
+  {
+    // M16 (SPEC §16.3): ориентиры над целями, срок и чек-лист у задачи, ритм у правила.
+    version: 8,
+    sql: [
+      `CREATE TABLE aims (
+        id TEXT PRIMARY KEY,
+        sphere_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        position INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL,
+        deleted INTEGER NOT NULL DEFAULT 0
+      )`,
+      `ALTER TABLE tasks ADD COLUMN aim_id TEXT`,
+      `ALTER TABLE slices ADD COLUMN due TEXT`,
+      `ALTER TABLE slices ADD COLUMN checklist TEXT NOT NULL DEFAULT ''`,
+      `ALTER TABLE rules ADD COLUMN per_week INTEGER`,
+      `ALTER TABLE rules ADD COLUMN rhythm_min INTEGER`,
+    ],
+  },
 ];
 
 /** `list` — для тестов: можно остановиться на старой версии схемы. */

@@ -189,3 +189,17 @@ it('потолок направления: учёба не больше часа
   const q = plan([t, o], [...slices('study', [60, 60, 60]), ...slices('home', [120])], cap, MON);
   expect(q.days.find((d) => d.day === '2026-12-17')!.load).toBe(180);
 });
+
+it('свой срок задачи: эссе к 15.12 встаёт раньше, хотя цель к 18.12', () => {
+  const t = task({ id: 'sess', personal_due: '2026-12-18' });
+  const ss = slices('sess', [60, 60]);
+  ss[0].due = '2026-12-15';
+  const p = plan([t], ss, CAP, MON);
+  expect(p.at.get('sess-0')! <= '2026-12-15').toBe(true);
+  expect(p.at.get('sess-1')).toBe('2026-12-18');
+  // цель без личного дедлайна — по своим срокам задач
+  const u = task({ id: 'u' });
+  const us = slices('u', [60]);
+  us[0].due = '2026-12-16';
+  expect(plan([u], us, CAP, MON).at.get('u-0')).toBe('2026-12-16');
+});

@@ -1,12 +1,14 @@
 import { useState } from 'react';
+import { Trash2 } from 'lucide-react';
 import { experimentDay, experiments, queue } from '../core/rules.ts';
 import type { Rule } from '../db/grove.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp } from '../store.ts';
-import { Act, inputCls, Primary, RuleIcon, ruleText, SectionHead } from './kit.tsx';
+import { Act, inputCls, Primary, Quiet, RuleIcon, ruleText, SectionHead } from './kit.tsx';
 import { AutostartAsk, ChosenToday, EndedExperiment, ReviewLine, EveningCard, eveningState, eveningVisible, Intentions, Morning, TodayTasks } from './Today.tsx';
 import { TaskRow } from '../pages/TasksPage.tsx';
 import { isDone } from '../core/plan.ts';
+import { rhythmWeek } from '../core/checks.ts';
 import { useToday } from './useToday.ts';
 
 export function hotkeyLabel(hk: string): string {
@@ -71,6 +73,8 @@ export function Panel() {
   const evening = ev.total > 0 && eveningVisible(reminders.evening, new Date(), ev.answered > 0);
   const sphereName = (id: string) => spheres.find((s) => s.id === id)?.name ?? '';
   const day = (r: Rule) => {
+    // Ритм (§16.3): прогресс недели важнее дня эксперимента.
+    if (r.per_week) return ru.rhythm.week(rhythmWeek(r.id, st.checks, today), r.per_week);
     const d = experimentDay(r, today);
     if (d != null && d > r.exp_days) return ru.rule.endedSub;
     return d == null ? '' : ru.panel.day(d, r.exp_days);
@@ -90,6 +94,7 @@ export function Panel() {
         <Group title={ru.panel.queue} rules={queue(mine)} sub={() => ru.rule.status.queue} />
         <Group title={ru.panel.ideas} rules={mine.filter((r) => r.status === 'idea')} sub={() => ru.rule.status.idea} />
         <Archive rules={archived} />
+        <Aims sphereId={focus} />
         {sphereTasks.length > 0 && (
           <section>
             <SectionHead title={ru.tasks.sphereTasks} />
@@ -152,6 +157,45 @@ function Archive({ rules }: { rules: Rule[] }) {
         {ru.panel.archive(rules.length)}
       </button>
       {shown && rules.map((r) => <RuleRow key={r.id} r={r} sub={`v${r.version}`} />)}
+    </section>
+  );
+}
+
+/** Ориентиры направления (§16.3): до двух, без задач; цели привязываются в диалоге цели. */
+function Aims({ sphereId }: { sphereId: string }) {
+  const { aims, addAim, renameAim, deleteAim } = useApp();
+  const [text, setText] = useState('');
+  const mine = aims.filter((a) => a.sphere_id === sphereId);
+  return (
+    <section>
+      <SectionHead title={ru.aims.title} />
+      {mine.map((a) => (
+        <div key={a.id} className="group flex min-h-11 items-center gap-2 border-t border-line first:border-t-0">
+          <input
+            key={a.title}
+            className="min-w-0 flex-1 rounded-lg bg-transparent py-2 text-fg focus:outline-none"
+            defaultValue={a.title}
+            aria-label={ru.aims.title}
+            onBlur={(e) => e.target.value.trim() !== a.title && void renameAim(a.id, e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+          />
+          <Quiet className="h-8 px-1.5 opacity-0 group-hover:opacity-100 focus:opacity-100" aria-label={ru.inbox.delete} title={ru.inbox.delete} onClick={() => void deleteAim(a.id)}>
+            <Trash2 size={14} strokeWidth={1.5} />
+          </Quiet>
+        </div>
+      ))}
+      {mine.length < 2 ? (
+        <form
+          className="mt-1"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void addAim(sphereId, text).then(() => setText(''));
+          }}
+        >
+          <input className={`${inputCls} !h-10`} value={text} placeholder={ru.aims.placeholder} aria-label={ru.aims.add} onChange={(e) => setText(e.target.value)} />
+        </form>
+      ) : null}
+      {!mine.length && <p className="mt-1.5 text-sm text-faint">{ru.aims.hint}</p>}
     </section>
   );
 }

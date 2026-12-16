@@ -5,7 +5,7 @@ import { isTauri } from '../db/tauri.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp } from '../store.ts';
 import { Act, Chip, inputCls, Primary, Quiet, SectionHead, TimeField } from '../ui/kit.tsx';
-import { budgetDay, budgetOn, DEFAULT_BUDGET, REST_OPTIONS, setFixedOn, type DayBudget } from '../core/budget.ts';
+import { budgetDay, budgetOn, DEFAULT_BUDGET, REST_OPTIONS, rhythmDaily, setFixedOn, type DayBudget } from '../core/budget.ts';
 import { addDays } from '../core/checks.ts';
 import { fmtMin } from '../core/plan.ts';
 import { dayKey } from '../core/day.ts';
@@ -280,7 +280,7 @@ function HoursCell({ min, label, onSet, empty, marked }: { min: number | null; l
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
 
 function DaySection() {
-  const { capacity, setCapacity, budget, setBudget, bedtime, setBedtime, spheres } = useApp();
+  const { capacity, setCapacity, budget, setBudget, bedtime, setBedtime, spheres, rules } = useApp();
   const b = budget;
   const mode = (
     <span className="flex gap-2">
@@ -324,9 +324,10 @@ function DaySection() {
       </section>
     );
   const set = (p: Partial<DayBudget>) => void setBudget({ ...useApp.getState().budget!, ...p });
-  const days = WEEK.map((wd) => budgetDay(b, bedtime, wd));
+  const days = WEEK.map((wd) => budgetDay(b, bedtime, wd, undefined, rhythmDaily(rules)));
   const todayKey = dayKey(new Date());
-  const today = budgetOn(b, bedtime, todayKey);
+  const rh = rhythmDaily(rules);
+  const today = budgetOn(b, bedtime, todayKey, rh);
   const timeInput = 'h-10 rounded-lg border border-line bg-surface px-2.5 text-fg focus:border-accent focus:outline-none';
   const row = 'flex min-h-14 items-center justify-between gap-4 border-b border-line';
   return (
@@ -385,7 +386,7 @@ function DaySection() {
             <span className="w-40 shrink-0" />
             {Array.from({ length: 7 }, (_, i) => {
               const day = addDays(todayKey, from + i);
-              const d = budgetOn(b, bedtime, day);
+              const d = budgetOn(b, bedtime, day, rh);
               return (
                 <span key={day} className="flex w-14 flex-col items-center gap-1">
                   <span className={`text-xs tabular-nums ${day === todayKey ? 'text-fg' : 'text-faint'}`}>{ru.budget.dateLabel(day)}</span>

@@ -1,7 +1,7 @@
 // «Сегодня» (SPEC §16.2, M15): что предложить на свободное время дня. Без ИИ — давление, чередование, причины.
 import { addDays } from './checks.ts';
 import { daysBetween } from './day.ts';
-import { capOf, fmtMin, sliceMinutes, type Capacity, type SliceLike, type TaskLike } from './plan.ts';
+import { capOf, fmtMin, sliceDue, sliceMinutes, type Capacity, type SliceLike, type TaskLike } from './plan.ts';
 
 export type TodayKind = 'carry' | 'min' | 'overdue' | 'due' | 'free';
 
@@ -61,24 +61,47 @@ interface Goal {
   open: SliceLike[];
   mins: Map<string, number>;
   remaining: number;
-  /** свободное время на задачи от сегодня до личного срока включительно */
-  freeUntil: number;
   /** не больше одной задачи в день (повторы) */
   onePerDay: boolean;
   takenToday: number;
 }
 
-const pressure = (g: Goal) => (!g.t.personal_due ? 0 : g.remaining / Math.max(1, g.freeUntil));
+/** Самый тесный срок цели: работа со сроком не позже d / свободное время до d (свои сроки задач — §16.3). */
+interface Bind {
+  due: string;
+  work: number;
+  free: number;
+  p: number;
+}
 
 export function suggestToday(input: TodayInput): TodaySuggestion {
   const { tasks, slices, cap, today } = input;
   const removed = new Set(input.removed ?? []);
   const names = new Map(input.spheres.map((s) => [s.id, s.name]));
+  const freeCache = new Map<string, number>();
   const freeBetween = (to: string) => {
-    let sum = 0;
+    if (to < today) return capOf(cap, today);
+    let sum = freeCache.get(to);
+    if (sum != null) return sum;
+    sum = 0;
     for (let d = today; d <= to; d = addDays(d, 1)) sum += capOf(cap, d);
+    freeCache.set(to, sum);
     return sum;
   };
+  const taken = new Set<string>();
+  const bind = (g: Goal): Bind | null => {
+    const rest = g.open.filter((s) => !taken.has(s.id) && !removed.has(s.id));
+    const dues = [...new Set(rest.map((s) => sliceDue(g.t, s)).filter((d): d is string => !!d))];
+    let best: Bind | null = null;
+    for (const due of dues) {
+      const work = rest.filter((s) => (sliceDue(g.t, s) ?? '9') <= due).reduce((a, s) => a + (g.mins.get(s.id) ?? 0), 0);
+      const free = freeBetween(due);
+      const p = work / Math.max(1, free);
+      if (!best || p > best.p) best = { due, work, free, p };
+    }
+    return best;
+  };
+  const pressure = (g: Goal) => bind(g)?.p ?? 0;
 
   const goals: Goal[] = [];
   let doneMin = 0;
@@ -94,7 +117,6 @@ export function suggestToday(input: TodayInput): TodaySuggestion {
       open,
       mins,
       remaining: open.reduce((a, s) => a + (mins.get(s.id) ?? 0), 0),
-      freeUntil: t.personal_due ? (t.personal_due < today ? capOf(cap, today) : freeBetween(t.personal_due)) : 0,
       onePerDay: !!gap,
       takenToday: gap && mine.some((s) => s.done_day === today) ? 1 : 0,
     });
@@ -103,10 +125,11 @@ export function suggestToday(input: TodayInput): TodaySuggestion {
   // Не успеть к личному сроку: по сроку, нарастающим итогом (раньше срок — раньше занимает время).
   const short: Shortfall[] = [];
   let acc = 0;
-  for (const g of [...goals].filter((x) => x.t.personal_due && x.t.personal_due >= today).sort((a, b) => (a.t.personal_due! < b.t.personal_due! ? -1 : 1))) {
-    acc += g.remaining;
-    const lack = acc - g.freeUntil;
-    if (lack > 0) short.push({ taskId: g.t.id, title: g.t.title, lack, due: g.t.personal_due! });
+  const binds = goals.map((g) => ({ g, b: bind(g) })).filter((x): x is { g: Goal; b: Bind } => !!x.b && x.b.due >= today);
+  for (const { g, b } of binds.sort((x, y) => (x.b.due < y.b.due ? -1 : 1))) {
+    acc += b.work;
+    const lack = acc - b.free;
+    if (lack > 0) short.push({ taskId: g.t.id, title: g.t.title, lack, due: b.due });
   }
 
   const capToday = capOf(cap, today);
@@ -116,17 +139,23 @@ export function suggestToday(input: TodayInput): TodaySuggestion {
   let block = 0;
 
   const reasonOf = (g: Goal): { kind: TodayKind; reason: string } => {
-    const due = g.t.personal_due;
-    if (!due) return { kind: 'free', reason: 'без срока — есть свободное время' };
-    if (due < today) return { kind: 'overdue', reason: 'личный срок прошёл' };
-    const n = daysBetween(today, due);
-    const when = n === 0 ? 'срок сегодня' : n === 1 ? 'срок завтра' : `срок ${due.slice(8)}.${due.slice(5, 7)}`;
-    return { kind: 'due', reason: `${when}: осталось ${fmtMin(g.remaining)}, свободно ${fmtMin(g.freeUntil)}` };
+    const b = bind(g);
+    if (!b) return { kind: 'free', reason: 'без срока — есть свободное время' };
+    if (b.due < today) return { kind: 'overdue', reason: 'срок прошёл' };
+    const n = daysBetween(today, b.due);
+    const when = n === 0 ? 'срок сегодня' : n === 1 ? 'срок завтра' : `срок ${b.due.slice(8)}.${b.due.slice(5, 7)}`;
+    return { kind: 'due', reason: `${when}: осталось ${fmtMin(b.work)}, свободно ${fmtMin(b.free)}` };
   };
-  const next = (g: Goal) => (g.onePerDay && g.takenToday > 0 ? undefined : g.open.find((s) => !removed.has(s.id) && !items.some((i) => i.sliceId === s.id)));
+  // Следующей — задача с самым ранним сроком, при равных — по порядку в цели.
+  const next = (g: Goal) => {
+    if (g.onePerDay && g.takenToday > 0) return undefined;
+    const rest = g.open.filter((s) => !removed.has(s.id) && !taken.has(s.id));
+    return rest.sort((a, b) => (sliceDue(g.t, a) ?? '9').localeCompare(sliceDue(g.t, b) ?? '9') || a.position - b.position)[0];
+  };
   const take = (g: Goal, s: SliceLike, kind?: TodayKind, reason?: string) => {
     const m = g.mins.get(s.id) ?? 0;
     const r = kind ? { kind, reason: reason! } : reasonOf(g);
+    taken.add(s.id);
     const it: TodayItem = { sliceId: s.id, taskId: g.t.id, sphereId: g.t.sphere_id, min: m, ...r };
     items.push(it);
     left -= m;

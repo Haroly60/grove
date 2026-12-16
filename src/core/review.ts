@@ -2,6 +2,7 @@
 import { addDays, experimentResult, REASON_TEXT, share, type CheckLike, type ExperimentResult, type Reason } from './checks.ts';
 import type { RuleLike } from './rules.ts';
 import { buildIndex, clusters, type Doc } from './similarity.ts';
+import { sliceMinutes, type SliceLike, type TaskLike } from './plan.ts';
 
 export const REVIEW_DEFAULT_DAY = 0; // воскресенье
 /** Причина считается частой, если встретилась столько раз за 4 недели. */
@@ -100,4 +101,29 @@ export function reviewDue(today: string, reviewDay: number, doneFor: string | nu
     if (wd(d) === reviewDay) return doneFor === d ? null : d;
   }
   return null;
+}
+
+/** §16.3: сделано ради ориентира за неделю — задачи целей, привязанных к нему (минуты по оценке). */
+export function aimWeek(
+  aims: { id: string; title: string }[],
+  tasks: TaskLike[],
+  slices: SliceLike[],
+  from: string,
+  to: string,
+): { id: string; title: string; min: number; n: number }[] {
+  return aims
+    .map((a) => {
+      let min = 0, n = 0;
+      for (const t of tasks.filter((x) => x.aim_id === a.id)) {
+        const mine = slices.filter((s) => s.task_id === t.id);
+        const mins = sliceMinutes(t, mine);
+        for (const s of mine)
+          if (s.done_day && inRange(s.done_day, from, to)) {
+            min += mins.get(s.id) ?? 0;
+            n++;
+          }
+      }
+      return { id: a.id, title: a.title, min, n };
+    })
+    .filter((x) => x.n > 0);
 }

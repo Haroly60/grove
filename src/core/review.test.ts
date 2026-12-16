@@ -41,3 +41,11 @@ describe('недельный обзор', () => {
     expect(reviewDue('2026-12-15', 0, null)).toBeNull();
   });
 });
+
+it('ориентир: сделанное за неделю по привязанным целям', async () => {
+  const { aimWeek } = await import('./review.ts');
+  const t = { id: 't', title: 'Сессия', sphere_id: 's', estimate_min: null, deadline: null, personal_due: null, important: 0, created_at: 0, aim_id: 'a' };
+  const sl = (id: string, m: number, done: string | null) => ({ id, task_id: 't', title: id, estimate_min: m, position: 0, done_day: done });
+  const r = aimWeek([{ id: 'a', title: 'Стипендия' }, { id: 'b', title: 'Пусто' }], [t], [sl('1', 60, '2026-12-15'), sl('2', 30, '2026-12-01'), sl('3', 45, null)], '2026-12-11', '2026-12-17');
+  expect(r).toEqual([{ id: 'a', title: 'Стипендия', min: 60, n: 1 }]);
+});

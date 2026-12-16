@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, branchState, checkId, dueRules, experimentResult, morningHint, stageOf, weekdayComparison, type CheckLike, type Answer } from './checks.ts';
+import { rhythmWeek, addDays, branchState, checkId, dueRules, experimentResult, morningHint, stageOf, weekdayComparison, type CheckLike, type Answer } from './checks.ts';
 import type { RuleLike } from './rules.ts';
 
 const TODAY = '2026-12-15'; // вторник
@@ -124,4 +124,12 @@ describe('итог эксперимента', () => {
     expect(r).toMatchObject({ from: '2026-12-01', to: '2026-12-14', ended: true, answered: 3, kept: 1.5, reasons: [{ reason: 'tired', n: 2 }] });
     expect(experimentResult(rule, cs, '2026-12-14')!.ended).toBe(false);
   });
+});
+
+it('ритм: спрашивается каждый день и считает неделю Пн–Вс', () => {
+  const r = { id: 'r', sphere_id: 's', if_text: '', then_text: 'спорт', why: '', version: 1, prev_id: null, status: 'habit' as const, queue_pos: 0, exp_start: '2026-11-01', exp_days: 14, source_note_id: null, created_at: 0, per_week: 3, rhythm_min: 60 };
+  const c = (day: string, answer: Answer) => ({ id: `c:r:${day}`, target_id: 'r', day, answer, reason: null, reason_text: '' });
+  const checks = [c('2026-12-13', 'yes'), c('2026-12-14', 'yes'), c('2026-12-16', 'partial'), c('2026-12-17', 'no')];
+  expect(dueRules([r], checks, '2026-12-18')).toHaveLength(1); // привычка без ритма спросилась бы раз в 30 дней
+  expect(rhythmWeek('r', checks, '2026-12-18')).toBe(2); // 13.12 — прошлое воскресенье
 });

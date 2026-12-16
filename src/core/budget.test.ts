@@ -44,3 +44,14 @@ it('расписание на дату поверх недельного: кан
   x = setFixedOn({ ...x, fixedOn: { ...x.fixedOn, '2026-12-01': 0 } }, '2026-12-21', 360, '2026-12-17');
   expect(x.fixedOn).toEqual({});
 });
+
+it('ритмы вычитаются из дня: спорт 3 раза по часу ≈ 25 мин в день', async () => {
+  const { rhythmDaily } = await import('./budget.ts');
+  const rules = [
+    { status: 'habit', per_week: 3, rhythm_min: 60 },
+    { status: 'archive', per_week: 7, rhythm_min: 60 }, // в архиве — не считается
+    { status: 'experiment', per_week: null, rhythm_min: null },
+  ];
+  expect(rhythmDaily(rules)).toBe(25);
+  expect(budgetDay(b, '23:30', 1, undefined, 25).fits).toBeLessThan(budgetDay(b, '23:30', 1).fits);
+});

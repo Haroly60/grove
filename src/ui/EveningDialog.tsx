@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { addDays, dueRules, REASON_TEXT, REASONS, weekdayComparison, type Answer, type Reason } from '../core/checks.ts';
+import { addDays, dueRules, rhythmWeek, REASON_TEXT, REASONS, weekdayComparison, type Answer, type Reason } from '../core/checks.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp } from '../store.ts';
 import { Act, Chip, inputCls, Modal, Primary, Quiet, ruleText } from './kit.tsx';
@@ -26,7 +26,11 @@ export function daySteps(st: ReturnType<typeof useApp.getState>, day: string): S
       ...dueRules(st.rules, st.checks, day).map((r) => ({
         id: r.id,
         text: ruleText(r),
-        sub: r.status === 'habit' ? `${sphere(r.sphere_id)} · ${ru.evening.habitCheck}` : sphere(r.sphere_id),
+        sub: r.per_week
+          ? `${sphere(r.sphere_id)} · ${ru.rhythm.week(rhythmWeek(r.id, st.checks.filter((c) => c.day !== day), day), r.per_week)}`
+          : r.status === 'habit'
+            ? `${sphere(r.sphere_id)} · ${ru.evening.habitCheck}`
+            : sphere(r.sphere_id),
       })),
       ...st.intentions.filter((i) => i.day === day).map((i) => ({ id: i.id, text: i.text, sub: ru.evening.intention })),
       ...st.applications

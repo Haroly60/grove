@@ -16,6 +16,8 @@ export interface TaskLike {
   created_at: number;
   /** повторы (§15.1, «Тренировка ×12»): задачи этой цели — не чаще раза в N дней */
   repeat_gap?: number | null;
+  /** ориентир (§16.3) */
+  aim_id?: string | null;
 }
 
 export interface SliceLike {
@@ -26,6 +28,14 @@ export interface SliceLike {
   position: number;
   /** день, когда долька сделана */
   done_day: string | null;
+  /** свой срок задачи (§16.3) — не позже личного дедлайна цели */
+  due?: string | null;
+}
+
+/** Срок задачи: свой или личный дедлайн цели — что раньше. */
+export function sliceDue(t: TaskLike, s: SliceLike): string | null {
+  if (s.due && t.personal_due) return s.due < t.personal_due ? s.due : t.personal_due;
+  return s.due ?? t.personal_due;
 }
 
 /** Минуты по дням недели, 0 — воскресенье; `sphereMax` — потолок задач направления в день (бюджет дня, §16.1). */
@@ -130,10 +140,13 @@ export function plan(tasks: TaskLike[], slices: SliceLike[], cap: Capacity, toda
     // Повторы: между задачами не меньше gap дней; сделанная сегодня сдвигает следующую.
     const gap = t.repeat_gap && t.repeat_gap > 0 ? t.repeat_gap : 0;
     const earliest = gap && mine.some((s) => s.done_day === today) ? addDays(today, gap) : today;
-    if (t.personal_due) {
-      let bound = t.personal_due < earliest ? earliest : t.personal_due;
+    // Свои сроки задач: цель без личного дедлайна раскладывается к самому позднему из них.
+    const due = t.personal_due ?? open.map((s) => s.due).filter((d): d is string => !!d).sort().at(-1) ?? null;
+    if (due) {
+      let bound = due < earliest ? earliest : due;
       for (const s of [...open].reverse()) {
         const m = mins.get(s.id)!;
+        if (s.due && s.due < bound) bound = s.due;
         // не влезло по дням — на самый ранний допустимый (перегруз покажет, что дней мало)
         if (bound < earliest) bound = earliest;
         let day = bound;

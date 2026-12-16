@@ -17,6 +17,8 @@ export interface RuleLike {
   exp_days: number;
   source_note_id: string | null;
   created_at: number;
+  per_week?: number | null;
+  rhythm_min?: number | null;
 }
 
 export const DEFAULT_MAX_EXPERIMENTS = 3;

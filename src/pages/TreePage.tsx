@@ -15,7 +15,7 @@ function dateLine(now: Date): string {
 }
 
 export function TreePage() {
-  const { spheres, rules, focus, setFocus, open, sell } = useApp();
+  const { spheres, rules, focus, setFocus, open, sell, aims } = useApp();
   const eco = useEco();
   const checks = useApp((s) => s.checks);
   const tasks = useApp((s) => s.tasks);
@@ -37,7 +37,7 @@ export function TreePage() {
     <main className="relative min-w-0 overflow-hidden">
       <header className="absolute top-7 right-8 left-8 z-10 flex items-start justify-between gap-4">
         <div>
-          <div className="text-sm text-faint">{sphere ? ru.tree.sphere : dateLine(new Date())}</div>
+          <div className="text-sm text-faint">{sphere ? [ru.tree.sphere, ...aims.filter((a) => a.sphere_id === sphere.id).map((a) => a.title)].join(' · ') : dateLine(new Date())}</div>
           <h1 className="mt-1 text-2xl font-semibold tracking-[-0.01em]">{sphere ? sphere.name : ru.greenhouse.title}</h1>
         </div>
         <div className="flex items-center gap-5">

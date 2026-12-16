@@ -58,7 +58,10 @@ describe('данные переживают обновление версии', 
     ]);
     const g = await openGrove(db, () => T);
     const [t] = await g.tasks();
-    expect(t).toMatchObject({ title: 'Форма', personal_due: '2026-12-30', species: null, repeat_gap: null });
+    expect(t).toMatchObject({ title: 'Форма', personal_due: '2026-12-30', species: null, repeat_gap: null, aim_id: null });
+    // M16: у старых задач нет своего срока и чек-листа, ориентиров нет
+    expect((await g.slices()).every((x) => x.due === null && x.checklist === '')).toBe(true);
+    expect(await g.aims()).toEqual([]);
     const { greenhouse } = await import('../core/greenhouse.ts');
     const [shelf] = greenhouse(await g.spheres(), await g.tasks(), await g.slices(), [], [], '2026-12-15');
     expect(shelf.goals[0]).toMatchObject({ title: 'Форма', kind: 'tree', done: 2, total: 4, species: 'sakura' });

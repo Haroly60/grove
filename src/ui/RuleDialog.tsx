@@ -4,7 +4,7 @@ import { experimentDay, experiments, IF_HINTS, planStart, vagueness, versionChai
 import { experimentResult, REASON_TEXT, type ExperimentResult } from '../core/checks.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp, type RuleDraft } from '../store.ts';
-import { Act, Chip, Primary, Quiet, inputCls, Modal, ruleText } from './kit.tsx';
+import { Act, Chip, Primary, Quiet, inputCls, Modal, ruleText, TimeField } from './kit.tsx';
 
 type Start = 'experiment' | 'queue' | 'idea';
 
@@ -32,6 +32,8 @@ export function RuleDialog({ id, sphereId, noteId }: { id?: string; sphereId?: s
     // Текст записи — обычно наблюдение («опять сижу в телефоне»), а не действие: показываем его сверху, поля пустые.
     then_text: rule?.then_text ?? '',
     why: rule?.why ?? '',
+    per_week: rule?.per_week ?? null,
+    rhythm_min: rule?.rhythm_min ?? null,
   }));
   const plan = planStart(st.rules.filter((r) => r.id !== id), st.maxExp);
   const [start, setStart] = useState<Start>(plan.kind === 'ok' ? 'experiment' : 'queue');
@@ -39,7 +41,8 @@ export function RuleDialog({ id, sphereId, noteId }: { id?: string; sphereId?: s
   const [asVersion, setAsVersion] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const vague = vagueness(d.if_text, d.then_text);
+  // Ритму «если» не нужно: он про время в неделе, а не про момент.
+  const vague = d.per_week ? null : vagueness(d.if_text, d.then_text);
   const textChanged = !!rule && (rule.if_text !== d.if_text.trim() || rule.then_text !== d.then_text.trim());
   const chain = useMemo(() => (rule ? versionChain(st.rules, rule.id) : []), [rule, st.rules]);
   const set = (p: Partial<RuleDraft>) => setD((x) => ({ ...x, ...p }));
@@ -155,6 +158,30 @@ export function RuleDialog({ id, sphereId, noteId }: { id?: string; sphereId?: s
           <span className="mb-2 block text-sm text-muted">{ru.rule.why}</span>
           <input className={inputCls} value={d.why} placeholder={ru.rule.whyPlaceholder} onChange={(e) => set({ why: e.target.value })} />
         </label>
+
+        <div>
+          <div className="mb-2 flex justify-between text-sm text-muted">
+            <span>{ru.rhythm.title}</span>
+            <span className="text-faint">{ru.rhythm.hint}</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Chip on={!d.per_week} onClick={() => set({ per_week: null })}>
+              {ru.rhythm.none}
+            </Chip>
+            {[1, 2, 3, 4, 5, 7].map((n) => (
+              <Chip key={n} on={d.per_week === n} onClick={() => set({ per_week: n, rhythm_min: d.rhythm_min ?? 60 })}>
+                {ru.rhythm.times(n)}
+              </Chip>
+            ))}
+          </div>
+          {!!d.per_week && (
+            <div className="mt-3 flex items-center gap-3 text-sm text-muted">
+              {ru.rhythm.each}
+              <TimeField small className="w-[124px]" value={d.rhythm_min ?? null} label={ru.rhythm.each} onChange={(v) => set({ rhythm_min: v })} />
+              <span className="text-faint">{ru.rhythm.budget}</span>
+            </div>
+          )}
+        </div>
 
         {!rule && (
           <div>

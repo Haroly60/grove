@@ -85,3 +85,11 @@ describe('Сегодня', () => {
     expect(ids(done)).toEqual(['x-0', 'x-1']); // 3 ч − 1 ч сделано = 2 ч
   });
 });
+
+it('свой срок задачи: эссе к завтра — первым, хотя цель к концу месяца', () => {
+  const ss = sl('sess', [60, 60]);
+  ss[1].due = '2026-12-18';
+  const r = run({ tasks: [task({ id: 'sess', personal_due: '2026-12-30' }), task({ id: 'b', sphere_id: 'health', personal_due: '2026-12-22' })], slices: [...ss, ...sl('b', [60, 60])] });
+  expect(ids(r)[0]).toBe('sess-1');
+  expect(r.items[0].reason).toBe('срок завтра: осталось 1 ч, свободно 6 ч');
+});

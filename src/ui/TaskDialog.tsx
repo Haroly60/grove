@@ -1,6 +1,7 @@
 // Дело: название, направление, шаги-дольки, оценка, дедлайн и личный дедлайн (SPEC §6).
 import { useMemo, useRef, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { ChevronDown, Plus, X } from 'lucide-react';
+import { checklistProgress, formatChecklist, parseChecklist, type CheckItem } from '../core/checklist.ts';
 import { daysBetween } from '../core/day.ts';
 import {
   defaultPersonalDue,
@@ -56,7 +57,11 @@ export function TaskDialog({ id, sphereId }: { id?: string; sphereId?: string })
     species: task?.species ?? null,
     repeat_gap: task?.repeat_gap ?? null,
     // Одна долька с названием дела — это «без шагов»: в форме показываем пустой список.
-    steps: mine.length === 1 && mine[0].title === task?.title && mine[0].estimate_min == null ? [] : mine.map((s) => ({ id: s.id, title: s.title, estimate_min: s.estimate_min })),
+    steps:
+      mine.length === 1 && mine[0].title === task?.title && mine[0].estimate_min == null && !mine[0].due && !mine[0].checklist
+        ? []
+        : mine.map((s) => ({ id: s.id, title: s.title, estimate_min: s.estimate_min, due: s.due, checklist: s.checklist })),
+    aim_id: task?.aim_id ?? null,
   }));
   // Личный дедлайн следует за дедлайном, пока его не тронули руками.
   const [pdTouched, setPdTouched] = useState(!!task?.personal_due && task.personal_due !== (task.deadline ? defaultPersonalDue(today, task.deadline) : null));
@@ -66,6 +71,9 @@ export function TaskDialog({ id, sphereId }: { id?: string; sphereId?: string })
   // Строка «Новая задача»: Enter, кнопка или уход из строки (клик в любое место) — задача в списке.
   const [nw, setNw] = useState<{ title: string; min: number | null }>({ title: '', min: null });
   const newRef = useRef<HTMLInputElement>(null);
+  // Раскрытые строки задач: свой срок, чек-лист, «Сделать целью» (§16.3).
+  const [more, setMore] = useState<Set<number>>(new Set());
+  const aims = st.aims.filter((a) => a.sphere_id === d.sphere_id);
   const [month] = useState(() => new Date(task?.created_at ?? Date.now()).getMonth() + 1);
   const grown = useMemo(() => grownSpecies(st.tasks, st.slices), [st.tasks, st.slices]);
   const kinds = plantable(month, grown, d.species);
@@ -96,6 +104,7 @@ export function TaskDialog({ id, sphereId }: { id?: string; sphereId?: string })
       estimate_min: s.estimate_min,
       position: i,
       done_day: mine.find((m) => m.id === s.id)?.done_day ?? null,
+      due: 'due' in s ? s.due : null,
     }));
     const tasks = [...st.tasks.filter((t) => t.id !== tid), draft];
     const slices = [...st.slices.filter((s) => s.task_id !== tid), ...draftSlices];
@@ -125,7 +134,7 @@ export function TaskDialog({ id, sphereId }: { id?: string; sphereId?: string })
     setRep(null);
   }
 
-  async function submit() {
+  async function submit(closeAfter = true) {
     if (missing) return;
     setBusy(true);
     // Набранное, но ещё не добавленное, — тоже в цель (нажали «Добавить» сразу после ввода).
@@ -135,7 +144,7 @@ export function TaskDialog({ id, sphereId }: { id?: string; sphereId?: string })
     draft = { ...draft, steps: draft.steps.slice(0, MAX_SLICES) };
     const ok = await st.saveTask(draft, id);
     setBusy(false);
-    if (ok) close();
+    if (ok && closeAfter) close();
   }
 
   const step = (i: number, p: Partial<TaskDraft['steps'][number]>) => set({ steps: d.steps.map((s, k) => (k === i ? { ...s, ...p } : s)) });
@@ -188,6 +197,22 @@ export function TaskDialog({ id, sphereId }: { id?: string; sphereId?: string })
           )}
         </div>
 
+        {aims.length > 0 && (
+          <div>
+            <div className="mb-2 text-sm text-muted">{ru.aims.field}</div>
+            <div className="flex flex-wrap gap-2">
+              <Chip on={!d.aim_id} onClick={() => set({ aim_id: null })}>
+                {ru.aims.none}
+              </Chip>
+              {aims.map((a) => (
+                <Chip key={a.id} on={d.aim_id === a.id} onClick={() => set({ aim_id: a.id })}>
+                  {a.title}
+                </Chip>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div>
           <div className="mb-2 flex justify-between text-sm text-muted">
             <span>{ru.tasks.steps}</span>
@@ -196,8 +221,8 @@ export function TaskDialog({ id, sphereId }: { id?: string; sphereId?: string })
           {d.steps.map((s, i) => {
             const done = doneOf(s.id);
             return (
+              <div key={s.id ?? `n${i}`}>
               <div
-                key={s.id ?? `n${i}`}
                 className="mb-2 flex items-center gap-2"
                 onKeyDown={(e) => {
                   if (!enterIn(e)) return;
@@ -217,9 +242,38 @@ export function TaskDialog({ id, sphereId }: { id?: string; sphereId?: string })
                   onChange={(e) => step(i, { title: e.target.value })}
                 />
                 <TimeField className="w-[124px]" value={s.estimate_min} placeholder={ru.tasks.min} label={ru.tasks.estimate} onChange={(v) => step(i, { estimate_min: v })} />
+                <Quiet
+                  className="h-8 px-1.5"
+                  aria-label={ru.steps.more}
+                  title={ru.steps.more}
+                  aria-expanded={more.has(i)}
+                  onClick={() => setMore((m) => (m.has(i) ? new Set([...m].filter((x) => x !== i)) : new Set([...m, i])))}
+                >
+                  <ChevronDown size={16} strokeWidth={1.5} className={more.has(i) ? 'rotate-180' : ''} />
+                </Quiet>
                 <Quiet className="h-8 px-1.5" aria-label={ru.inbox.delete} onClick={() => set({ steps: d.steps.filter((_, k) => k !== i) })}>
                   <X size={16} strokeWidth={1.5} />
                 </Quiet>
+              </div>
+              {more.has(i) ? (
+                <StepMore
+                  s={s}
+                  today={today}
+                  max={d.personal_due ?? d.deadline ?? undefined}
+                  onChange={(p) => step(i, p)}
+                  promote={
+                    task && s.id && mine.some((m) => m.id === s.id) && !done
+                      ? async () => {
+                          await submit(false);
+                          const nid = await st.promoteSlice(s.id!);
+                          if (nid) st.open({ kind: 'task', id: nid });
+                        }
+                      : undefined
+                  }
+                />
+              ) : (
+                <StepNote s={s} />
+              )}
               </div>
             );
           })}
@@ -250,6 +304,7 @@ export function TaskDialog({ id, sphereId }: { id?: string; sphereId?: string })
               <Quiet className="h-8 px-1.5" aria-label={ru.tasks.addStep} title={ru.tasks.addStep} disabled={!nw.title.trim()} onClick={commitNew}>
                 <Plus size={16} strokeWidth={1.5} />
               </Quiet>
+              <span className="w-[26px] shrink-0" />
             </div>
           )}
           <div className="flex gap-5">
@@ -450,5 +505,68 @@ export function TaskDialog({ id, sphereId }: { id?: string; sphereId?: string })
         )}
       </form>
     </Modal>
+  );
+}
+
+type Step = TaskDraft['steps'][number];
+const dm = (d: string) => `${d.slice(8)}.${d.slice(5, 7)}`;
+
+/** Под свёрнутой строкой задачи — свой срок и чек-лист одной строкой, если есть. */
+function StepNote({ s }: { s: Step }) {
+  const p = checklistProgress(s.checklist);
+  if (!s.due && !p) return null;
+  return <p className="-mt-1 mb-2 pl-8 text-sm text-faint">{[s.due ? ru.steps.dueShort(dm(s.due)) : '', p ? ru.steps.listOf(p.done, p.total) : ''].filter(Boolean).join(' · ')}</p>;
+}
+
+/** Раскрытая задача: свой срок (не позже личного дедлайна цели), чек-лист, «Сделать целью». */
+function StepMore({ s, today, max, onChange, promote }: { s: Step; today: string; max?: string; onChange: (p: Partial<Step>) => void; promote?: () => Promise<void> }) {
+  const items = parseChecklist(s.checklist);
+  const [nt, setNt] = useState('');
+  const setItems = (x: CheckItem[]) => onChange({ checklist: formatChecklist(x) });
+  const addItem = () => {
+    if (!nt.trim()) return;
+    setItems([...items, { t: nt, done: false }]);
+    setNt('');
+  };
+  return (
+    <div className="mb-3 ml-8 flex flex-col gap-3 border-l border-line pl-4">
+      <div className="grid grid-cols-[1fr_auto] items-start gap-3">
+        <div>
+          <div className="mb-1.5 text-sm text-muted">{ru.steps.due}</div>
+          <DateField today={today} min={today} max={max} value={s.due ?? null} onChange={(v) => onChange({ due: v })} hint={ru.steps.dueHint} />
+        </div>
+      </div>
+      <div>
+        <div className="mb-1.5 text-sm text-muted">{ru.steps.list}</div>
+        {items.map((x, k) => (
+          <div key={k} className="mb-1.5 flex items-center gap-2">
+            <CheckDot on={x.done} label={x.t} onToggle={() => setItems(items.map((y, j) => (j === k ? { ...y, done: !y.done } : y)))} />
+            <input className={`${inputCls} !h-9 min-w-0 flex-1 ${x.done ? 'text-faint line-through' : ''}`} value={x.t} aria-label={ru.steps.list} onChange={(e) => setItems(items.map((y, j) => (j === k ? { ...y, t: e.target.value } : y)))} />
+            <Quiet className="h-8 px-1.5" aria-label={ru.inbox.delete} onClick={() => setItems(items.filter((_, j) => j !== k))}>
+              <X size={14} strokeWidth={1.5} />
+            </Quiet>
+          </div>
+        ))}
+        <input
+          className={`${inputCls} !h-9`}
+          value={nt}
+          placeholder={ru.steps.listPlaceholder}
+          aria-label={ru.steps.listAdd}
+          onChange={(e) => setNt(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            e.stopPropagation();
+            addItem();
+          }}
+          onBlur={addItem}
+        />
+      </div>
+      {promote && (
+        <p className="text-sm text-muted">
+          {ru.steps.promoteHint} <Act onClick={() => void promote()}>{ru.steps.promote}</Act>
+        </p>
+      )}
+    </div>
   );
 }

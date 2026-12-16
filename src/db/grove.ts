@@ -39,6 +39,19 @@ export interface Rule {
   exp_days: number;
   source_note_id: string | null;
   created_at: number;
+  /** ритм (§16.3): раз в неделю и минут за раз; null — обычное правило */
+  per_week: number | null;
+  rhythm_min: number | null;
+  deleted: number;
+}
+
+/** Ориентир (§16.3): большая цель направления без задач — «сохранить стипендию». */
+export interface Aim {
+  id: string;
+  sphere_id: string;
+  title: string;
+  position: number;
+  created_at: number;
   deleted: number;
 }
 
@@ -71,6 +84,7 @@ export interface Task {
   created_at: number;
   species: string | null;
   repeat_gap: number | null;
+  aim_id: string | null;
   deleted: number;
 }
 
@@ -81,6 +95,10 @@ export interface Slice {
   estimate_min: number | null;
   position: number;
   done_day: string | null;
+  /** свой срок задачи внутри цели */
+  due: string | null;
+  /** чек-лист: JSON [{t, done}] или '' */
+  checklist: string;
   deleted: number;
 }
 
@@ -148,6 +166,7 @@ export interface Grove {
   rules(): Promise<Rule[]>;
   checks(): Promise<Check[]>;
   tasks(): Promise<Task[]>;
+  aims(): Promise<Aim[]>;
   problems(): Promise<Problem[]>;
   options(): Promise<OptionRow[]>;
   applications(): Promise<Application[]>;
@@ -262,6 +281,9 @@ export async function openGrove(db: Db, clock: () => number = Date.now): Promise
     },
     rules() {
       return db.select<Rule>(`SELECT * FROM rules WHERE deleted = 0 ORDER BY created_at`);
+    },
+    aims() {
+      return db.select<Aim>(`SELECT * FROM aims WHERE deleted = 0 ORDER BY sphere_id, position, id`);
     },
     tasks() {
       return db.select<Task>(`SELECT * FROM tasks WHERE deleted = 0 ORDER BY created_at`);

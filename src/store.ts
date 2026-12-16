@@ -4,7 +4,7 @@ import { uuidv7 } from './core/ids.ts';
 import type { Value } from './core/oplog.ts';
 import { DEFAULT_MAX_EXPERIMENTS, queueEnd, queueFront, TEMPLATES, type Status } from './core/rules.ts';
 import { connect } from './db/connect.ts';
-import type { Application, Check, Feeding, Grove, Intention, Item, Note, OptionRow, Problem, Rule, Sale, Slice, Sphere, Task } from './db/grove.ts';
+import type { Aim, Application, Check, Feeding, Grove, Intention, Item, Note, OptionRow, Problem, Rule, Sale, Slice, Sphere, Task } from './db/grove.ts';
 import { economy, feedCost } from './core/economy.ts';
 import { DEFAULT_CAPACITY, type Capacity } from './core/plan.ts';
 import { checkId, type Answer, type Reason } from './core/checks.ts';
@@ -12,7 +12,8 @@ import { REVIEW_DEFAULT_DAY } from './core/review.ts';
 import type { ExportDoc } from './core/transfer.ts';
 import { DEFAULT_REMINDERS, type ReminderSettings } from './core/reminders.ts';
 import { isTauri } from './db/tauri.ts';
-import { budgetCapacity, readBudget, type DayBudget } from './core/budget.ts';
+import { budgetCapacity, readBudget, rhythmDaily, type DayBudget } from './core/budget.ts';
+import { parseChecklist } from './core/checklist.ts';
 import { ru } from './i18n/ru.ts';
 
 export type Page = 'tree' | 'tasks' | 'problem' | 'inbox' | 'stats' | 'settings' | 'help';
@@ -37,6 +38,9 @@ export interface RuleDraft {
   if_text: string;
   then_text: string;
   why: string;
+  /** ритм (§16.3): раз в неделю и минут за раз; null — обычное правило */
+  per_week?: number | null;
+  rhythm_min?: number | null;
 }
 
 interface AppState {
@@ -55,6 +59,12 @@ interface AppState {
   checks: Check[];
   intentions: Intention[];
   tasks: Task[];
+  aims: Aim[];
+  addAim(sphereId: string, title: string): Promise<void>;
+  renameAim(id: string, title: string): Promise<void>;
+  deleteAim(id: string): Promise<void>;
+  /** «Сделать целью» (§16.3): задача становится отдельной целью, пункты чек-листа — её задачами */
+  promoteSlice(sliceId: string): Promise<string | null>;
   slices: Slice[];
   problems: Problem[];
   options: OptionRow[];
@@ -160,7 +170,9 @@ export interface TaskDraft {
   deadline: string | null;
   personal_due: string | null;
   important: boolean;
-  steps: { id?: string; title: string; estimate_min: number | null }[];
+  steps: { id?: string; title: string; estimate_min: number | null; due?: string | null; checklist?: string }[];
+  /** ориентир (§16.3) */
+  aim_id?: string | null;
   /** вид дерева (plant.ts); null — дерево месяца посадки */
   species: string | null;
   /** повторы: задачи не чаще раза в N дней */
@@ -223,6 +235,7 @@ export const useApp = create<AppState>((set, get) => {
     checks: [],
     intentions: [],
     tasks: [],
+    aims: [],
     slices: [],
     problems: [],
     options: [],
@@ -295,7 +308,7 @@ export const useApp = create<AppState>((set, get) => {
         g.getMeta('reminders'),
       ]);
       const [df, tasks, slices, capacity, budgetJson, tp, tc] = await Promise.all([g.getMeta('day_focus'), g.tasks(), g.slices(), g.getMeta('capacity'), g.getMeta('day_budget'), g.getMeta('today_plan'), g.getMeta('today_carry')]);
-      const [sales, feedings, trash] = await Promise.all([g.sales(), g.feedings(), g.trashNotes(TRASH_DAYS)]);
+      const [sales, feedings, trash, aims] = await Promise.all([g.sales(), g.feedings(), g.trashNotes(TRASH_DAYS), g.aims()]);
       const [problems, options, applications, bedtime, later, markedNew, reviewDay, reviewDone, syncDir, syncLast] = await Promise.all([g.problems(), g.options(), g.applications(), g.getMeta('bedtime'), g.getMeta('problem_later'), g.getMeta('marked_new'), g.getMeta('review_day'), g.getMeta('review_done'), g.getMeta('sync_dir'), g.getMeta('sync_last')]);
       const live = new Set(spheres.map((s) => s.id));
       const manual: Capacity = capacity ? JSON.parse(capacity) : DEFAULT_CAPACITY;
@@ -304,12 +317,13 @@ export const useApp = create<AppState>((set, get) => {
       const taskIds = new Set(liveTasks.map((t) => t.id));
       set({
         tasks: liveTasks,
+        aims: aims.filter((a) => live.has(a.sphere_id)),
         slices: slices.filter((s) => taskIds.has(s.task_id)),
         capacity: manual,
         todayPlan: tp ? JSON.parse(tp) : null,
         todayCarry: tc ? JSON.parse(tc) : null,
         budget,
-        cap: budget ? budgetCapacity(budget, bedtime ?? '23:30') : manual,
+        cap: budget ? budgetCapacity(budget, bedtime ?? '23:30', rhythmDaily(rules)) : manual,
         problems,
         options,
         applications,
@@ -420,6 +434,8 @@ export const useApp = create<AppState>((set, get) => {
             if_text: d.if_text.trim(),
             then_text: d.then_text.trim(),
             why: d.why.trim(),
+            per_week: d.per_week ?? null,
+            rhythm_min: d.per_week ? (d.rhythm_min ?? null) : null,
             version: 1,
             source_note_id: opts.noteId ?? null,
             created_at: Date.now(),
@@ -438,7 +454,7 @@ export const useApp = create<AppState>((set, get) => {
 
     editRule(id, d) {
       return run((g) =>
-        g.change('rules', id, { sphere_id: d.sphere_id, if_text: d.if_text.trim(), then_text: d.then_text.trim(), why: d.why.trim() }),
+        g.change('rules', id, { sphere_id: d.sphere_id, if_text: d.if_text.trim(), then_text: d.then_text.trim(), why: d.why.trim(), per_week: d.per_week ?? null, rhythm_min: d.per_week ? (d.rhythm_min ?? null) : null }),
       );
     },
 
@@ -458,6 +474,8 @@ export const useApp = create<AppState>((set, get) => {
               if_text: d.if_text.trim(),
               then_text: d.then_text.trim(),
               why: d.why.trim(),
+              per_week: d.per_week ?? null,
+              rhythm_min: d.per_week ? (d.rhythm_min ?? null) : null,
               version: old.version + 1,
               prev_id: old.id,
               source_note_id: old.source_note_id,
@@ -568,6 +586,7 @@ export const useApp = create<AppState>((set, get) => {
         important: d.important ? 1 : 0,
         species: d.species,
         repeat_gap: d.repeat_gap,
+        aim_id: d.aim_id ?? null,
       };
       items.push(id ? { op: 'change', entity: 'tasks', id, fields } : { op: 'create', entity: 'tasks', id: tid, fields: { ...fields, created_at: Date.now() } });
       // Без шагов дело — одна долька с его названием.
@@ -575,7 +594,7 @@ export const useApp = create<AppState>((set, get) => {
       const want = steps.length ? steps : [{ id: d.steps.find((s) => s.id)?.id, title: d.title.trim(), estimate_min: null }];
       const old = get().slices.filter((s) => s.task_id === tid);
       want.forEach((s, position) => {
-        const f = { title: s.title.trim(), estimate_min: s.estimate_min, position };
+        const f: Record<string, Value> = { title: s.title.trim(), estimate_min: s.estimate_min, position, due: s.due ?? null, checklist: s.checklist ?? '' };
         if (s.id && old.some((o) => o.id === s.id)) items.push({ op: 'change', entity: 'slices', id: s.id, fields: f });
         else items.push({ op: 'create', entity: 'slices', id: uuidv7(), fields: { ...f, task_id: tid, done_day: null } });
       });
@@ -627,6 +646,56 @@ export const useApp = create<AppState>((set, get) => {
       const prev = get().tasks.find((t) => t.id === id)?.personal_due ?? null;
       const ok = await run((g) => g.change('tasks', id, { personal_due: personalDue }));
       if (ok) get().say(ru.tasks.shifted, () => get().grove!.change('tasks', id, { personal_due: prev }).then(get().reload));
+    },
+
+    async addAim(sphereId, title) {
+      const t = title.trim();
+      if (!t) return;
+      const pos = Math.max(-1, ...get().aims.filter((a) => a.sphere_id === sphereId).map((a) => a.position)) + 1;
+      await run((g) => g.create('aims', { sphere_id: sphereId, title: t, position: pos, created_at: Date.now() }).then(() => undefined));
+    },
+
+    async renameAim(id, title) {
+      const t = title.trim();
+      if (t) await run((g) => g.change('aims', id, { title: t }));
+    },
+
+    async deleteAim(id) {
+      const items: Item[] = [{ op: 'change', entity: 'aims', id, fields: { deleted: 1 } }];
+      const linked = get().tasks.filter((t) => t.aim_id === id);
+      for (const t of linked) items.push({ op: 'change', entity: 'tasks', id: t.id, fields: { aim_id: null } });
+      const ok = await run((g) => g.apply(items));
+      if (ok)
+        get().say(ru.aims.deleted, () =>
+          get().grove!.apply([{ op: 'change', entity: 'aims', id, fields: { deleted: 0 } }, ...linked.map((t) => ({ op: 'change' as const, entity: 'tasks' as const, id: t.id, fields: { aim_id: id } }))]).then(get().reload),
+        );
+    },
+
+    async promoteSlice(sliceId) {
+      const st = get();
+      const s = st.slices.find((x) => x.id === sliceId);
+      const t = s && st.tasks.find((x) => x.id === s.task_id);
+      if (!s || !t) return null;
+      const tid = uuidv7();
+      const list = parseChecklist(s.checklist);
+      const steps = list.length ? list : [{ t: s.title, done: false }];
+      const items: Item[] = [
+        {
+          op: 'create',
+          entity: 'tasks',
+          id: tid,
+          fields: { sphere_id: t.sphere_id, title: s.title, estimate_min: s.estimate_min, deadline: t.deadline, personal_due: s.due ?? t.personal_due, important: t.important, species: null, repeat_gap: null, aim_id: t.aim_id ?? null, created_at: Date.now() },
+        },
+        ...steps.map((x, position): Item => ({ op: 'create', entity: 'slices', id: uuidv7(), fields: { task_id: tid, title: x.t, estimate_min: null, position, done_day: x.done ? today() : null, due: null, checklist: '' } })),
+        { op: 'change', entity: 'slices', id: s.id, fields: { deleted: 1 } },
+      ];
+      // Последняя задача цели ушла — цель остаётся пустой: её задача — с её названием (как «без шагов»).
+      if (st.slices.filter((x) => x.task_id === t.id).length === 1)
+        items.push({ op: 'create', entity: 'slices', id: uuidv7(), fields: { task_id: t.id, title: t.title, estimate_min: null, position: 0, done_day: null, due: null, checklist: '' } });
+      const ok = await run((g) => g.apply(items));
+      if (!ok) return null;
+      get().say(ru.aims.promoted(s.title));
+      return tid;
     },
 
     async deleteTask(id) {
@@ -743,7 +812,7 @@ export const useApp = create<AppState>((set, get) => {
 
     async setBudget(b) {
       // Сразу в состоянии: поля «Моего дня» сохраняются по уходу из поля одно за другим — иначе следующее затрёт предыдущее.
-      set({ budget: b, cap: b ? budgetCapacity(b, get().bedtime) : get().capacity });
+      set({ budget: b, cap: b ? budgetCapacity(b, get().bedtime, rhythmDaily(get().rules)) : get().capacity });
       // Без reload: он прочитал бы базу до следующей записи и вернул старое значение.
       try {
         await get().grove?.setMeta('day_budget', b ? JSON.stringify(b) : '');
