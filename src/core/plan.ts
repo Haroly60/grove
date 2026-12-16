@@ -28,8 +28,8 @@ export interface SliceLike {
   done_day: string | null;
 }
 
-/** Минуты по дням недели, 0 — воскресенье. */
-export type Capacity = number[];
+/** Минуты по дням недели, 0 — воскресенье; `sphereMax` — потолок задач направления в день (бюджет дня, §16.1). */
+export type Capacity = number[] & { sphereMax?: Record<string, number> };
 export const DEFAULT_CAPACITY: Capacity = [240, 120, 120, 120, 120, 120, 240];
 export const HORIZON = 14;
 /** Оценка шага, если не задано ничего. */
@@ -107,16 +107,22 @@ function order(tasks: TaskLike[]): TaskLike[] {
  */
 export function plan(tasks: TaskLike[], slices: SliceLike[], cap: Capacity, today: string, horizon = HORIZON): Plan {
   const load = new Map<string, number>();
+  const sphereLoad = new Map<string, number>();
+  const max = cap.sphereMax ?? {};
   const items = new Map<string, PlanItem[]>();
   const at = new Map<string, string>();
+  let sphere = '';
   const put = (day: string, it: PlanItem) => {
     load.set(day, (load.get(day) ?? 0) + it.min);
+    sphereLoad.set(`${sphere}|${day}`, (sphereLoad.get(`${sphere}|${day}`) ?? 0) + it.min);
     items.set(day, [...(items.get(day) ?? []), it]);
     at.set(it.sliceId, day);
   };
-  const fits = (day: string, m: number) => (load.get(day) ?? 0) + m <= capOf(cap, day);
+  const fits = (day: string, m: number) =>
+    (load.get(day) ?? 0) + m <= capOf(cap, day) && (max[sphere] == null || (sphereLoad.get(`${sphere}|${day}`) ?? 0) + m <= max[sphere]);
 
   for (const t of order(tasks)) {
+    sphere = t.sphere_id;
     const mine = slices.filter((s) => s.task_id === t.id).sort(byPos);
     const mins = sliceMinutes(t, mine);
     const open = mine.filter((s) => !s.done_day);

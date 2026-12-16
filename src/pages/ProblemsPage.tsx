@@ -12,7 +12,7 @@ import { useToday } from '../ui/useToday.ts';
 
 /** Контекст §5.2 из данных приложения. */
 export function useProblemContext(energy: Energy): Context {
-  const { tasks, slices, capacity, bedtime } = useApp();
+  const { tasks, slices, cap: capacity, bedtime } = useApp();
   const today = useToday();
   const now = new Date();
   const nowMin = now.getHours() * 60 + now.getMinutes();

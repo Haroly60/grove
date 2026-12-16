@@ -1,0 +1,32 @@
+import { expect, it } from 'vitest';
+import { budgetCapacity, budgetDay, DEFAULT_BUDGET, readBudget } from './budget.ts';
+
+const b = { ...DEFAULT_BUDGET, wake: '07:30', meals: 120, fixed: [0, 360, 360, 360, 360, 360, 0], commute: 60, rest: 15, cap: [null, null, null, null, null, null, null] };
+
+it('будний день с парами: сон, еда, пары, дорога, отдых', () => {
+  const d = budgetDay(b, '23:30', 1);
+  expect(d.sleep).toBe(480);
+  // свободно 1440 − 480 − 120 − 360 − 60 = 420; T = (420 − 90) / 1.25 = 264 → 260
+  expect(d.fits).toBe(260);
+  expect(d.rest).toBe(155); // 0.25 · (360 + 260)
+  expect(d.fixed + d.commute + d.sleep + d.meals + d.rest + d.fits).toBeLessThanOrEqual(1440);
+});
+
+it('потолок режет, отдых 0 — всё свободное', () => {
+  expect(budgetDay({ ...b, cap: [240, 180, 180, 180, 180, 180, 240] }, '23:30', 1).capacity).toBe(180);
+  expect(budgetDay({ ...b, rest: 0 }, '23:30', 1).fits).toBe(420);
+  // выходной без дороги
+  expect(budgetDay(b, '23:30', 0).commute).toBe(0);
+});
+
+it('отбой после полуночи и ночь без сна не ломают расчёт', () => {
+  expect(budgetDay(b, '01:00', 1).sleep).toBe(390);
+  expect(budgetDay({ ...b, fixed: [0, 1400, 0, 0, 0, 0, 0] }, '23:30', 1).capacity).toBe(0);
+});
+
+it('ёмкость по дням недели и чтение настроек', () => {
+  expect(budgetCapacity(b, '23:30')).toHaveLength(7);
+  expect(readBudget(null)).toBeNull();
+  expect(readBudget('{"meals":90}')).toMatchObject({ meals: 90, rest: 15 });
+  expect(readBudget('сломано')).toBeNull();
+});

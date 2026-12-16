@@ -103,7 +103,7 @@ function LoadBars({ days, today }: { days: DayPlan[]; today: string }) {
 
 export function TasksPage() {
   const st = useApp();
-  const { tasks, slices, capacity, open } = st;
+  const { tasks, slices, cap: capacity, open } = st;
   const today = useToday();
   const [showDone, setShowDone] = useState(false);
   const p = useMemo(() => plan(tasks, slices, capacity, today), [tasks, slices, capacity, today]);

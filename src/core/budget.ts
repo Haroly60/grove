@@ -1,0 +1,82 @@
+// Бюджет дня (SPEC §16.1, M14): сколько времени на задачи остаётся после сна, еды, расписания и отдыха.
+import type { Capacity } from './plan.ts';
+
+export interface DayBudget {
+  /** подъём 'HH:MM'; отбой — общий `bedtime` */
+  wake: string;
+  /** еда и готовка, мин в день */
+  meals: number;
+  /** расписание (пары, работа), мин по дням недели, 0 — воскресенье */
+  fixed: number[];
+  /** дорога, мин — только в дни с расписанием */
+  commute: number;
+  /** минут отдыха на час расписания и задач */
+  rest: number;
+  /** потолок задач, мин по дням недели; null — без потолка */
+  cap: (number | null)[];
+  /** не больше N мин в день задач направления */
+  sphereMax: Record<string, number>;
+}
+
+export const REST_OPTIONS = [0, 10, 15, 20];
+
+export const DEFAULT_BUDGET: DayBudget = {
+  wake: '07:30',
+  meals: 120,
+  fixed: [0, 0, 0, 0, 0, 0, 0],
+  commute: 0,
+  rest: 15,
+  // Без потолка выходной даёт ~11 ч, и планировщик кладёт всё в последний день перед сроком.
+  cap: [240, 180, 180, 180, 180, 180, 240],
+  sphereMax: {},
+};
+
+const hm = (t: string) => {
+  const [h, m] = t.split(':').map(Number);
+  return h * 60 + m;
+};
+
+export interface BudgetDay {
+  sleep: number;
+  meals: number;
+  fixed: number;
+  commute: number;
+  rest: number;
+  /** сколько влезает задач с отдыхом, без потолка */
+  fits: number;
+  cap: number | null;
+  /** итог: ёмкость дня для планировщика */
+  capacity: number;
+}
+
+const floor5 = (m: number) => Math.max(0, Math.floor(m / 5) * 5);
+
+/**
+ * 24 ч − сон − еда − расписание − дорога = свободно; из свободного задачи T и отдых r·(расписание + T):
+ * T = (свободно − r·расписание) / (1 + r). Потом потолок.
+ */
+export function budgetDay(b: DayBudget, bedtime: string, wd: number): BudgetDay {
+  const sleep = (hm(b.wake) - hm(bedtime) + 1440) % 1440;
+  const fixed = b.fixed[wd] ?? 0;
+  const commute = fixed > 0 ? b.commute : 0;
+  const free = 1440 - sleep - b.meals - fixed - commute;
+  const r = b.rest / 60;
+  const fits = floor5((free - r * fixed) / (1 + r));
+  const rest = Math.max(0, Math.min(free - fits, Math.round((r * (fixed + fits)) / 5) * 5));
+  const cap = b.cap[wd] ?? null;
+  return { sleep, meals: b.meals, fixed, commute, rest, fits, cap, capacity: cap == null ? fits : Math.min(fits, cap) };
+}
+
+export function budgetCapacity(b: DayBudget, bedtime: string): Capacity {
+  return [0, 1, 2, 3, 4, 5, 6].map((wd) => budgetDay(b, bedtime, wd).capacity);
+}
+
+/** Разбор сохранённого (meta `day_budget`): недостающие поля — по умолчанию. */
+export function readBudget(json: string | null): DayBudget | null {
+  if (!json) return null;
+  try {
+    return { ...DEFAULT_BUDGET, ...(JSON.parse(json) as Partial<DayBudget>) };
+  } catch {
+    return null;
+  }
+}

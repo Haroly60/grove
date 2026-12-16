@@ -99,13 +99,13 @@ export function TaskDialog({ id, sphereId }: { id?: string; sphereId?: string })
     }));
     const tasks = [...st.tasks.filter((t) => t.id !== tid), draft];
     const slices = [...st.slices.filter((s) => s.task_id !== tid), ...draftSlices];
-    const before = new Set(overloaded(plan(st.tasks, st.slices, st.capacity, today)).map((x) => x.day));
-    const p = plan(tasks, slices, st.capacity, today);
+    const before = new Set(overloaded(plan(st.tasks, st.slices, st.cap, today)).map((x) => x.day));
+    const p = plan(tasks, slices, st.cap, today);
     const day = overloaded(p).find((x) => !before.has(x.day) || x.items.some((i) => i.taskId === tid));
     if (!day) return null;
-    const shift = suggestShift(tasks, slices, st.capacity, today, day.day);
+    const shift = suggestShift(tasks, slices, st.cap, today, day.day);
     return { text: overloadText(day, today, shift), shift, self: shift?.taskId === tid };
-  }, [d, id, mine, st.tasks, st.slices, st.capacity, today, task?.created_at]);
+  }, [d, id, mine, st.tasks, st.slices, st.cap, today, task?.created_at]);
 
   function setDeadline(v: string | null) {
     const p: Partial<TaskDraft> = { deadline: v };

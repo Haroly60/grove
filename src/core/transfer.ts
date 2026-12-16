@@ -4,7 +4,7 @@ import { ENTITIES, type Entity, type Value } from './oplog.ts';
 export const FORMAT = 'grove-export';
 export const FORMAT_VERSION = 1;
 /** Настройки, которые переносятся вместе с данными (остальное в meta — служебное: курсоры, id устройства). */
-export const SETTINGS_KEYS = ['reminders', 'capacity', 'bedtime', 'max_experiments', 'review_day', 'hotkey'] as const;
+export const SETTINGS_KEYS = ['reminders', 'capacity', 'day_budget', 'bedtime', 'max_experiments', 'review_day', 'hotkey'] as const;
 
 type Row = Record<string, Value>;
 export interface ExportDoc {

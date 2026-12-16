@@ -172,7 +172,7 @@ export function AutostartAsk() {
 /** «Собрать сегодня» (DESIGN §6, SPEC §3.2): до трёх дел из плана, их шаги на сегодня — отметка одним нажатием. */
 export function TodayTasks({ today }: { today: string }) {
   const st = useApp();
-  const p = plan(st.tasks, st.slices, st.capacity, today);
+  const p = plan(st.tasks, st.slices, st.cap, today);
   // Дела дня по плану + те, где сегодня уже что-то отмечено (чтобы можно было снять отметку).
   const doneToday = st.slices.filter((s) => s.done_day === today).map((s) => s.task_id);
   const ids = [...new Set([...todayTasks(p, today), ...doneToday])].slice(0, 3);

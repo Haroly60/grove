@@ -12,6 +12,7 @@ import { REVIEW_DEFAULT_DAY } from './core/review.ts';
 import type { ExportDoc } from './core/transfer.ts';
 import { DEFAULT_REMINDERS, type ReminderSettings } from './core/reminders.ts';
 import { isTauri } from './db/tauri.ts';
+import { budgetCapacity, readBudget, type DayBudget } from './core/budget.ts';
 import { ru } from './i18n/ru.ts';
 
 export type Page = 'tree' | 'tasks' | 'problem' | 'inbox' | 'stats' | 'settings' | 'help';
@@ -74,7 +75,12 @@ interface AppState {
   reviewDone: string | null;
   /** проблема, отложенная «на завтра утро» */
   problemLater: { problemId: string; day: string } | null;
+  /** ёмкость «вручную» (meta `capacity`) */
   capacity: Capacity;
+  /** бюджет дня (meta `day_budget`); null — режим «вручную» */
+  budget: DayBudget | null;
+  /** ёмкость, по которой планировать: из бюджета дня или ручная */
+  cap: Capacity;
   skips: Record<string, string>;
   dayFocus: { day: string; sphereId: string } | null;
   reminders: ReminderSettings;
@@ -124,6 +130,7 @@ interface AppState {
   shiftTask(id: string, personalDue: string): Promise<void>;
   deleteTask(id: string): Promise<void>;
   setCapacity(c: Capacity): Promise<void>;
+  setBudget(b: DayBudget | null): Promise<void>;
   chooseOption(problemId: string, optionId: string): Promise<boolean>;
   cancelApplication(id: string): Promise<void>;
   deferProblem(problemId: string | null): Promise<void>;
@@ -219,6 +226,8 @@ export const useApp = create<AppState>((set, get) => {
     reviewDone: null,
     problemLater: null,
     capacity: DEFAULT_CAPACITY,
+    budget: null,
+    cap: DEFAULT_CAPACITY,
     skips: {},
     dayFocus: null,
     reminders: DEFAULT_REMINDERS,
@@ -269,16 +278,20 @@ export const useApp = create<AppState>((set, get) => {
         g.getMeta('hint_skips'),
         g.getMeta('reminders'),
       ]);
-      const [df, tasks, slices, capacity] = await Promise.all([g.getMeta('day_focus'), g.tasks(), g.slices(), g.getMeta('capacity')]);
+      const [df, tasks, slices, capacity, budgetJson] = await Promise.all([g.getMeta('day_focus'), g.tasks(), g.slices(), g.getMeta('capacity'), g.getMeta('day_budget')]);
       const [sales, feedings, trash] = await Promise.all([g.sales(), g.feedings(), g.trashNotes(TRASH_DAYS)]);
       const [problems, options, applications, bedtime, later, markedNew, reviewDay, reviewDone, syncDir, syncLast] = await Promise.all([g.problems(), g.options(), g.applications(), g.getMeta('bedtime'), g.getMeta('problem_later'), g.getMeta('marked_new'), g.getMeta('review_day'), g.getMeta('review_done'), g.getMeta('sync_dir'), g.getMeta('sync_last')]);
       const live = new Set(spheres.map((s) => s.id));
+      const manual: Capacity = capacity ? JSON.parse(capacity) : DEFAULT_CAPACITY;
+      const budget = readBudget(budgetJson);
       const liveTasks = tasks.filter((t) => live.has(t.sphere_id));
       const taskIds = new Set(liveTasks.map((t) => t.id));
       set({
         tasks: liveTasks,
         slices: slices.filter((s) => taskIds.has(s.task_id)),
-        capacity: capacity ? JSON.parse(capacity) : DEFAULT_CAPACITY,
+        capacity: manual,
+        budget,
+        cap: budget ? Object.assign(budgetCapacity(budget, bedtime ?? '23:30'), { sphereMax: budget.sphereMax }) : manual,
         problems,
         options,
         applications,
@@ -698,6 +711,17 @@ export const useApp = create<AppState>((set, get) => {
 
     async setBedtime(t) {
       await run((g) => g.setMeta('bedtime', t));
+    },
+
+    async setBudget(b) {
+      // Сразу в состоянии: поля «Моего дня» сохраняются по уходу из поля одно за другим — иначе следующее затрёт предыдущее.
+      set({ budget: b, cap: b ? Object.assign(budgetCapacity(b, get().bedtime), { sphereMax: b.sphereMax }) : get().capacity });
+      // Без reload: он прочитал бы базу до следующей записи и вернул старое значение.
+      try {
+        await get().grove?.setMeta('day_budget', b ? JSON.stringify(b) : '');
+      } catch (e) {
+        set({ toast: { id: ++toastSeq, text: ru.errors.save(e instanceof Error ? e.message : String(e)), error: true } });
+      }
     },
 
     async setCapacity(c) {

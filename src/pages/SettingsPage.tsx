@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
 import { MAX_EXPERIMENTS_LIMIT } from '../core/rules.ts';
 import { isTauri } from '../db/tauri.ts';
 import { ru } from '../i18n/ru.ts';
 import { useApp } from '../store.ts';
-import { Act, Chip, inputCls, Primary, Quiet, SectionHead } from '../ui/kit.tsx';
+import { Act, Chip, inputCls, Primary, Quiet, SectionHead, TimeField } from '../ui/kit.tsx';
+import { budgetDay, DEFAULT_BUDGET, REST_OPTIONS, type DayBudget } from '../core/budget.ts';
+import { fmtMin, weekday } from '../core/plan.ts';
+import { dayKey } from '../core/day.ts';
 import { agoText } from '../core/sync.ts';
 import { ImportError, parseExport, type ExportDoc } from '../core/transfer.ts';
 import { hotkeyLabel } from '../ui/Panel.tsx';
@@ -242,39 +245,170 @@ function ReviewDaySection() {
   );
 }
 
-function CapacitySection() {
-  const { capacity, setCapacity } = useApp();
-  // Понедельник первым, как в календаре.
-  const order = [1, 2, 3, 4, 5, 6, 0];
+/** Часы в клетке дня недели: «2,5» → 150 мин; пусто — null (если можно). */
+function HoursCell({ min, label, onSet, empty }: { min: number | null; label: string; onSet: (m: number | null) => void; empty?: boolean }) {
+  const show = (m: number | null) => (m == null ? '' : String(Math.round((m / 60) * 100) / 100).replace('.', ','));
+  return (
+    <input
+      key={String(min)}
+      className="h-10 w-14 rounded-lg border border-line bg-surface text-center text-fg placeholder:text-faint focus:border-accent focus:outline-none"
+      inputMode="decimal"
+      defaultValue={show(min)}
+      placeholder={empty ? '—' : '0'}
+      aria-label={label}
+      onBlur={(e) => {
+        const t = e.target.value.trim();
+        if (!t) {
+          if (empty) onSet(null);
+          else onSet(0);
+          return;
+        }
+        const h = Number(t.replace(',', '.'));
+        if (!Number.isFinite(h) || h < 0 || h > 20) {
+          e.target.value = show(min);
+          return;
+        }
+        const m = Math.round(h * 60);
+        if (m !== min) onSet(m);
+      }}
+    />
+  );
+}
+
+// Понедельник первым, как в календаре.
+const WEEK = [1, 2, 3, 4, 5, 6, 0];
+
+function DaySection() {
+  const { capacity, setCapacity, budget, setBudget, bedtime, setBedtime, spheres } = useApp();
+  const b = budget;
+  const mode = (
+    <span className="flex gap-2">
+      <Chip on={!b} onClick={() => void setBudget(null)}>{ru.budget.manual}</Chip>
+      <Chip on={!!b} onClick={() => !b && void setBudget(DEFAULT_BUDGET)}>{ru.budget.byDay}</Chip>
+    </span>
+  );
+  const head = (
+    <div className="flex min-h-14 items-center justify-between gap-4">
+      <span className="text-sm font-semibold text-muted">{ru.budget.title}</span>
+      {mode}
+    </div>
+  );
+  const week = (label: string, cell: (wd: number) => ReactNode) => (
+    <div className="flex items-center gap-2 py-1.5">
+      <span className="w-40 shrink-0 text-sm text-muted">{label}</span>
+      {WEEK.map((wd) => (
+        <span key={wd} className="flex w-14 justify-center">
+          {cell(wd)}
+        </span>
+      ))}
+    </div>
+  );
+  if (!b)
+    return (
+      <section>
+        {head}
+        {week('', (wd) => <span className={`text-sm ${wd === 0 || wd === 6 ? 'text-faint' : 'text-muted'}`}>{ru.tasks.week[wd]}</span>)}
+        {week(ru.budget.manualRow, (wd) => (
+          <HoursCell
+            min={capacity[wd]}
+            label={`${ru.tasks.week[wd]}, ${ru.tasks.h}`}
+            onSet={(m) => {
+              const next = [...capacity];
+              next[wd] = m ?? 0;
+              void setCapacity(next);
+            }}
+          />
+        ))}
+        <p className="mt-2 text-sm text-muted">{ru.budget.manualHint}</p>
+      </section>
+    );
+  const set = (p: Partial<DayBudget>) => void setBudget({ ...useApp.getState().budget!, ...p });
+  const days = WEEK.map((wd) => budgetDay(b, bedtime, wd));
+  const today = budgetDay(b, bedtime, weekday(dayKey(new Date())));
+  const timeInput = 'h-10 rounded-lg border border-line bg-surface px-2.5 text-fg focus:border-accent focus:outline-none';
+  const row = 'flex min-h-14 items-center justify-between gap-4 border-b border-line';
   return (
     <section>
-      <SectionHead title={ru.tasks.capacity} />
-      <div className="flex flex-wrap gap-2 pt-2">
-        {order.map((wd) => (
-          <label key={wd} className="flex flex-col items-center gap-1.5">
-            <span className={`text-sm ${wd === 0 || wd === 6 ? 'text-faint' : 'text-muted'}`}>{ru.tasks.week[wd]}</span>
-            <input
-              className="h-10 w-14 rounded-lg border border-line bg-surface text-center text-fg focus:border-accent focus:outline-none"
-              inputMode="decimal"
-              defaultValue={String(capacity[wd] / 60).replace('.', ',')}
-              aria-label={`${ru.tasks.week[wd]}, ${ru.tasks.h}`}
-              onBlur={(e) => {
-                const h = Number(e.target.value.replace(',', '.'));
-                if (!Number.isFinite(h) || h < 0 || h > 16) {
-                  e.target.value = String(capacity[wd] / 60).replace('.', ',');
-                  return;
-                }
-                const next = [...capacity];
-                next[wd] = Math.round(h * 60);
-                if (next[wd] !== capacity[wd]) void setCapacity(next);
-              }}
-            />
-          </label>
-        ))}
+      {head}
+      <div className={row}>
+        <span>{ru.budget.sleep}</span>
+        <span className="flex items-center gap-2 text-muted">
+          {ru.budget.bed}
+          <input type="time" className={timeInput} value={bedtime} onChange={(e) => e.target.value && void setBedtime(e.target.value)} />
+          {ru.budget.wake}
+          <input type="time" className={timeInput} value={b.wake} onChange={(e) => e.target.value && set({ wake: e.target.value })} />
+          <span className="w-20 text-right text-faint tabular-nums">{fmtMin(today.sleep)}</span>
+        </span>
       </div>
-      <p className="mt-2 text-sm text-muted">{ru.tasks.capacityHint}</p>
+      <div className={row}>
+        <span>{ru.budget.meals}</span>
+        <TimeField small className="w-[124px]" value={b.meals} label={ru.budget.meals} onChange={(v) => set({ meals: v ?? 0 })} />
+      </div>
+      <div className={row}>
+        <span>{ru.budget.commute}</span>
+        <TimeField small className="w-[124px]" value={b.commute || null} placeholder="—" label={ru.budget.commute} onChange={(v) => set({ commute: v ?? 0 })} />
+      </div>
+      <div className={row}>
+        <span>{ru.budget.rest}</span>
+        <span className="flex gap-2">
+          {REST_OPTIONS.map((r) => (
+            <Chip key={r} on={b.rest === r} onClick={() => set({ rest: r })}>
+              {r ? ru.budget.restMin(r) : ru.budget.restNone}
+            </Chip>
+          ))}
+        </span>
+      </div>
+      <div className="pt-3">
+        {week('', (wd) => <span className={`text-sm ${wd === 0 || wd === 6 ? 'text-faint' : 'text-muted'}`}>{ru.tasks.week[wd]}</span>)}
+        {week(ru.budget.fixed, (wd) => (
+          <HoursCell min={b.fixed[wd] || null} label={`${ru.budget.fixed}, ${ru.tasks.week[wd]}`} onSet={(m) => set({ fixed: b.fixed.map((x, i) => (i === wd ? (m ?? 0) : x)) })} empty />
+        ))}
+        {week(ru.budget.cap, (wd) => (
+          <HoursCell min={b.cap[wd] ?? null} label={`${ru.budget.cap}, ${ru.tasks.week[wd]}`} onSet={(m) => set({ cap: b.cap.map((x, i) => (i === wd ? m : x)) })} empty />
+        ))}
+        {week(ru.budget.result, (wd) => {
+          const d = days[WEEK.indexOf(wd)];
+          return (
+            <span className="text-sm font-medium text-accent tabular-nums" title={ru.budget.why(d)}>
+              {fmtShort(d.capacity)}
+            </span>
+          );
+        })}
+      </div>
+      <p className="mt-2 text-sm text-muted">{ru.budget.why(today)}</p>
+      {spheres.length > 0 && (
+        <div className="mt-5">
+          <div className="mb-1 text-sm text-muted">{ru.budget.spheres}</div>
+          {spheres.map((sp) => (
+            <div key={sp.id} className={row}>
+              <span>{sp.name}</span>
+              <TimeField
+                small
+                className="w-[124px]"
+                value={b.sphereMax[sp.id] ?? null}
+                placeholder="—"
+                label={`${ru.budget.sphereMax}: ${sp.name}`}
+                onChange={(v) => {
+                  const next = { ...b.sphereMax };
+                  if (v == null) delete next[sp.id];
+                  else next[sp.id] = v;
+                  set({ sphereMax: next });
+                }}
+              />
+            </div>
+          ))}
+          <p className="mt-2 text-sm text-muted">{ru.budget.spheresHint}</p>
+        </div>
+      )}
     </section>
   );
+}
+
+/** Для клетки: «3 ч», «2:30», «45 м». */
+function fmtShort(m: number): string {
+  if (m < 60) return `${m} м`;
+  const h = Math.floor(m / 60), r = m % 60;
+  return r ? `${h}:${String(r).padStart(2, '0')}` : `${h} ч`;
 }
 
 function Reminders() {
@@ -424,7 +558,7 @@ export function SettingsPage() {
         <ReviewDaySection />
         <SyncSection />
         <DataSection />
-        <CapacitySection />
+        <DaySection />
       </div>
     </main>
   );

@@ -1,5 +1,7 @@
 // Все строки интерфейса (SPEC §13: только русский, но через словарь).
 import { plural } from '../core/plural.ts';
+import { fmtMin } from '../core/plan.ts';
+import type { BudgetDay as BudgetDayText } from '../core/budget.ts';
 
 const rulesWord = (n: number) => `${n} ${plural(n, ['правило', 'правила', 'правил'])}`;
 
@@ -281,6 +283,29 @@ export const ru = {
     bushes: 'Кусты — правила этого направления',
     bed: (n: number) => `Грядка правил · ${n} ${plural(n, ['куст', 'куста', 'кустов'])}`,
     title: 'Теплица',
+  },
+  budget: {
+    title: 'Время на задачи',
+    manual: 'Вручную',
+    byDay: 'По моему дню',
+    manualRow: 'Часов на задачи',
+    manualHint: 'По этим часам Grove раскладывает задачи целей и предупреждает о перегрузке. «По моему дню» — посчитать из сна, еды, пар и отдыха.',
+    sleep: 'Сон',
+    bed: 'ложусь',
+    wake: 'встаю',
+    meals: 'Еда и готовка',
+    commute: 'Дорога в дни с парами',
+    rest: 'Отдых на час пар и задач',
+    restMin: (m: number) => `${m} мин`,
+    restNone: 'не считать',
+    fixed: 'Пары, работа, ч',
+    cap: 'Не больше задач, ч',
+    result: 'На задачи',
+    why: (d: BudgetDayText) =>
+      `Сегодня: 24 ч − сон ${fmtMin(d.sleep)} − еда ${fmtMin(d.meals)}${d.fixed ? ` − пары ${fmtMin(d.fixed)}` : ''}${d.commute ? ` − дорога ${fmtMin(d.commute)}` : ''}${d.rest ? ` − отдых ${fmtMin(d.rest)}` : ''} = ${fmtMin(d.fits)} на задачи${d.cap != null && d.cap < d.fits ? `, но не больше ${fmtMin(d.cap)}` : ''}.`,
+    spheres: 'Не больше в день по направлениям',
+    sphereMax: 'Не больше в день',
+    spheresHint: 'Пусто — без ограничения. Если задачи направления не влезают, Grove ставит их на дни раньше.',
   },
   frame: {
     min: 'Свернуть',

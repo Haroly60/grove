@@ -177,3 +177,15 @@ describe('повторы (§15.1)', () => {
     expect(p.at.get(sl[0].id)).toBe(MON);
   });
 });
+
+it('потолок направления: учёба не больше часа в день — остальное раньше', () => {
+  const cap: Capacity = Object.assign([480, 480, 480, 480, 480, 480, 480], { sphereMax: { study: 60 } });
+  const t = task({ id: 'study', sphere_id: 'study', personal_due: '2026-12-17' });
+  const p = plan([t], slices('study', [60, 60, 60]), cap, MON);
+  const days = p.days.filter((d) => d.load > 0).map((d) => [d.day, d.load]);
+  expect(days).toEqual([['2026-12-15', 60], ['2026-12-16', 60], ['2026-12-17', 60]]);
+  // другое направление тем же днём не ограничено
+  const o = task({ id: 'home', sphere_id: 'home', personal_due: '2026-12-17' });
+  const q = plan([t, o], [...slices('study', [60, 60, 60]), ...slices('home', [120])], cap, MON);
+  expect(q.days.find((d) => d.day === '2026-12-17')!.load).toBe(180);
+});
